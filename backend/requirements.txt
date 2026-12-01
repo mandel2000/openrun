@@ -1,15 +1,15 @@
-anthropic==2.3.0
+anthropic==2.14.0
 cryptography==50.0.2
-fastapi==0.162.0
+fastapi==0.165.0
 fitdecode==0.11.0
 garminconnect==0.3.20
-httpx==0.28.1
+httpx==0.29.0
 mcp==2.3.0
-openai==3.40.0
-python-multipart==0.0.32
+openai==3.60.0
+python-multipart==0.0.34
 pywebpush==2.5.0
-sqlmodel==0.0.48
+sqlmodel==0.0.50
 uvicorn[standard]==0.54.0
 # dev
-pytest==9.1.1
-ruff==0.17.3
+pytest==9.2.0
+ruff==0.17.6
