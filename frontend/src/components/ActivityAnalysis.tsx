@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { api, fmtPace, VERDICT, ZONE_LABEL, zoneLevel, zoneVar, type Analysis, type LapRow } from '../api'
 import { Banner, Icon, Segmented, Sheet, Skeleton } from '../ui'
 import ActivityDetail from './ActivityDetail'
 import { t } from '../i18n'
+
+const ShareImage = lazy(() => import('./ShareImage'))
 
 const LAP_TYPE: Record<string, string> = { WARMUP: t('Warm-up'), ACTIVE: t('Work'), REST: t('Recov.'), RECOVERY: t('Recov.'), COOLDOWN: t('Cool-down'), INTERVAL: t('Work') }
 
@@ -56,8 +58,16 @@ export function LapsTable({ laps }: { laps: LapRow[] }) {
 export default function ActivityAnalysisSheet({ activityId, title, onClose, initial = 'route', laps = true }: { activityId: number; title: string; onClose: () => void; initial?: 'route' | 'plan'; laps?: boolean }) {
   // lap-by-lap comparison needs Garmin's laps; uploaded files get map and charts only
   const [view, setView] = useState<'route' | 'plan'>(laps ? initial : 'route')
+  const [share, setShare] = useState(false)
+  if (share)
+    return (
+      <Sheet title={t('Create image')} onClose={onClose} labelledBy="an-title">
+        <Suspense fallback={<Skeleton h={360} />}><ShareImage activityId={activityId} title={title} laps={laps} onBack={() => setShare(false)} /></Suspense>
+      </Sheet>
+    )
   return (
     <Sheet title={title} onClose={onClose} labelledBy="an-title">
+      <button className="btn btn-sm btn-block" style={{ marginBottom: 12 }} onClick={() => setShare(true)}><Icon name="share" size={16} />{t('Create image to share')}</button>
       {laps && <div style={{ marginBottom: 12 }}><Segmented label={t('View')} value={view} onChange={setView} options={[['route', t('Map and charts')], ['plan', t('Actual vs plan')]]} /></div>}
       {view === 'route' ? <ActivityDetail activityId={activityId} /> : <PlanCompare activityId={activityId} />}
     </Sheet>

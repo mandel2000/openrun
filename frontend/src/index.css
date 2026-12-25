@@ -486,3 +486,14 @@ body.dragging, body.dragging * { cursor: grabbing !important; -webkit-user-selec
 .altcard:hover:not(:disabled) { border-color: var(--border-strong); border-left-color: var(--zc, var(--z2)); background: var(--surface-3); }
 .altcard:disabled { opacity: .5; cursor: wait; }
 .clamp3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* ---- shareable image */
+.share-designs { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: var(--s2); }
+.share-designs .btn { min-width: 0; padding: 0 8px; }
+.share-designs .btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); }
+.share-preview { width: 100%; max-width: 360px; margin-inline: auto; }
+.share-preview.story { max-width: 280px; }
+.share-preview img { display: block; width: 100%; border-radius: var(--r-md); }
+.share-opt { display: flex; align-items: flex-start; gap: 12px; cursor: pointer; }
+.share-opt input { flex: none; }
+.flip { transform: rotate(180deg); }
