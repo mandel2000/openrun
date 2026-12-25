@@ -433,6 +433,10 @@ body.dragging, body.dragging * { cursor: grabbing !important; -webkit-user-selec
 .rpart > .progress { grid-area: b; height: 6px; }
 .rpart > :last-child { grid-area: v; text-align: right; }
 .scale { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.scale-10 { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 3px; }
+.scale-10 .scale-btn { justify-content: center; min-height: 44px; padding: 0; }
+.chips-pick { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips-pick .chip { height: 40px; padding: 0 14px; font: inherit; font-size: 14px; cursor: pointer; }
 .scale-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; min-height: 48px; border-radius: var(--r-md);
   border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
 .scale-btn b { font: 700 15px/18px var(--font-num); }

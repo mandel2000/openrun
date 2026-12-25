@@ -124,6 +124,16 @@ The mode changes how much training there is, never the paces (those come from cu
 - Return: easy-only days first (after illness, about as many as days ill; after an injury, two more), then reduced volume (−20–40 %) for the rest of one or two weeks.
 - After fever or chest symptoms, no running until 24–48 h symptom-free (Eichner 1993; Nieman).
 
+### Perceived effort
+- After a run the athlete rates it 1–10 (session RPE, Foster et al. 2001, *J Strength Cond Res* 15:109–115). Without heart rate, RPE × minutes gives the session load, scaled to the same units (×0.4).
+- Expected ranges: easy 2–4, long 3–5, moderate 4–7, hard 6–9. When the last two rated sessions (one of them clearly), or three of the last four, go above their range, the app proposes four lighter days (−20 % volume, quality → easy). The ranges and counts are OpenRun's own thresholds, not taken from a study. The athlete decides, and paces do not change.
+- Quality sessions that were fast but felt 9–10 do not raise the paces.
+
+### Pain and return to running
+- Pain is rated 0–10 with the pain-monitoring model. In a randomised trial with 38 Achilles tendinopathy patients, running with tolerable pain gave the same improvement as resting (Silbernagel et al. 2007, *Am J Sports Med* 35:897–906). It covers one tendon only, so OpenRun is more careful: 1–2 → three days without speed or hills; 3–5 → a week of easy running at −30 %; above 5 or limping → no running.
+- Running comes back when walking hurts 2/10 or less, alternating running and walking with a day between runs: 10×(1′/1′), 8×(2′/1′), 5×(4′/1′), 3×(8′/1′), 25′ without stopping, then a week at −30 %. The first step depends on the days off (≤ 3 days: the last one; > 28: the first). Pain of 3–5 repeats the step two days later. Graded run–walk return follows Warden, Davis & Fredericson 2014 (*JOSPT* 44:749–765); the exact steps are OpenRun's.
+- Bone-prone areas (foot, shin, hip) and strong pain show the warning signs of a stress injury. This is general guidance, not a diagnosis.
+
 ### Post-run analysis and automatic paces
 - Garmin records one lap per executed workout step (`wktStepIndex` = step order − 1; repeats share an index), so each interval is compared with its pace range, ±2 % tolerance.
 - Verdict (quality sessions only): "easier" when intervals average ≥ 2 % faster without HR above LTHR + 2 % (threshold/marathon; HR lags in I/R and is not used); "harder" when half the intervals are ≥ 3 % slower or HR exceeds LTHR + 5 % at pace.

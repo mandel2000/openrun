@@ -4,13 +4,14 @@ import { api, fmtPace, fmtTime } from '../api'
 import { Banner, Icon, Skeleton } from '../ui'
 import { t } from '../i18n'
 import { smooth } from '../streams'
+import { EffortScale } from './Effort'
 
 const RouteMap = lazy(() => import('./RouteMap'))
 
 type Streams = Partial<Record<'t' | 'd' | 'hr' | 'speed' | 'gap' | 'ele' | 'cad' | 'power' | 'stride' | 'gct' | 'vo', (number | null)[]>>
 type Split = { km: number; distance_m: number; time_s: number; pace_s: number | null; hr: number | null; cad: number | null; gain_m: number }
 export type Detail = {
-  activity: { id: number; name?: string; date?: string; start_time?: string; distance_m?: number; duration_s?: number; avg_hr?: number; max_hr?: number; elevation_gain?: number; avg_cadence?: number }
+  activity: { id: number; name?: string; date?: string; start_time?: string; distance_m?: number; duration_s?: number; avg_hr?: number; max_hr?: number; elevation_gain?: number; avg_cadence?: number; feedback?: { rpe?: number | null } }
   has_streams: boolean; streams: Streams; coords: [number, number][]; splits: Split[]
   dynamics: { cadence: number | null; stride_cm: number | null; gct_ms: number | null; vertical_osc_cm: number | null; power_w: number | null }
 }
@@ -77,7 +78,7 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
 
   if (err) return <Banner tone="bad">{err}</Banner>
   if (!d) return <div className="stack"><Skeleton h={220} /><Skeleton h={120} /></div>
-  if (!d.has_streams) return <div className="stack"><Summary d={d} /><Banner tone="info">{t('This activity has no detailed data (imported from a file or without GPS).')}</Banner></div>
+  if (!d.has_streams) return <div className="stack"><Summary d={d} /><EffortScale activityId={activityId} value={d.activity.feedback?.rpe} /><Banner tone="info">{t('This activity has no detailed data (imported from a file or without GPS).')}</Banner></div>
 
   const n = Math.max(1, rows.length - 1)
   const coordIdx = hover != null && d.coords.length ? Math.round((hover / n) * (d.coords.length - 1)) : null
@@ -91,6 +92,7 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
   return (
     <div className="stack">
       <Summary d={d} />
+      <EffortScale activityId={activityId} value={d.activity.feedback?.rpe} />
       {d.coords.length > 1 && (
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
           <Suspense fallback={<Skeleton h={240} />}>

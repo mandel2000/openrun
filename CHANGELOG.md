@@ -5,6 +5,8 @@ All notable changes to OpenRun are documented here. The format follows [Keep a C
 ## [Unreleased]
 
 ### Added
+- Perceived effort: rate each run 1–10 in Today or in the activity. If several sessions feel harder than expected, OpenRun proposes four lighter days; paces don't change.
+- Pain tracking: say what hurts and how much, and the plan lightens or stops running. Afterwards it brings running back step by step with run–walk sessions, and restores the plan when the pain is gone.
 - Offline copy: Today, Plan, Activities and Races open without a connection with the last data seen on that device. Changes still need a connection, and the copy is deleted when signing in or out.
 
 ### Performance

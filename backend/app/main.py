@@ -917,6 +917,44 @@ class AcceptIn(BaseModel):
     accept: bool
 
 
+class EffortIn(BaseModel):
+    rpe: int | None = Field(None, ge=1, le=10)
+
+
+@app.get("/api/effort")
+def effort_view(s: Session = DB):
+    return S.effort_view(s)
+
+
+@app.post("/api/activities/{aid}/effort")
+def save_effort(aid: int, body: EffortIn, s: Session = DB):
+    try:
+        return S.save_effort(s, aid, body.rpe)
+    except ValueError as e:
+        raise HTTPException(404, str(e)) from e
+
+
+@app.post("/api/effort/proposal")
+def effort_proposal(body: AcceptIn, s: Session = DB):
+    return S.answer_effort(s, body.accept)
+
+
+class PainIn(BaseModel):
+    area: Literal["foot", "ankle", "achilles", "calf", "shin", "knee", "hamstring", "quad", "hip", "back", "other"]
+    level: int = Field(ge=0, le=10)
+    limp: bool = False
+
+
+@app.get("/api/pain")
+def pain_view(s: Session = DB):
+    return S.pain_view(s)
+
+
+@app.post("/api/pain")
+def report_pain(body: PainIn, s: Session = DB):
+    return S.report_pain(s, body.area, body.level, body.limp)
+
+
 @app.post("/api/readiness/proposal")
 def readiness_proposal(body: AcceptIn, s: Session = DB):
     return S.apply_readiness(s, body.accept)

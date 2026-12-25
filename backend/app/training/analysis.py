@@ -120,7 +120,7 @@ def pace_insight(sessions: list[dict], today: dt.date, last_change: str | None, 
         return None
     easy = sum(1 for x in recent if x["verdict"] == "too_easy")
     hard = sum(1 for x in recent if x["verdict"] == "too_hard")
-    if easy >= 2 and hard == 0:
+    if easy >= 2 and hard == 0 and not any((x.get("rpe") or 0) >= 9 for x in recent):  # fast but all-out is not fitter
         return {"from": vdot, "to": round(vdot + 0.5, 1), "reason": _("{n} of your last {total} quality sessions were faster than target without a high HR", n=easy, total=len(recent))}
     if hard >= 2:
         return {"from": vdot, "to": round(vdot - 0.5, 1), "reason": _("{n} of your last {total} quality sessions were harder than planned", n=hard, total=len(recent))}
