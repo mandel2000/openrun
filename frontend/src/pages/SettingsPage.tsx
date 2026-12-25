@@ -449,11 +449,11 @@ function ProfileCard() {
 function CopyBlock({ text }: { text: string }) {
   const [ok, setOk] = useState(false)
   return (
-    <div style={{ position: 'relative' }}>
-      <pre style={{ background: 'var(--surface-2)', borderRadius: 10, padding: 12, fontSize: 12, overflowX: 'auto', margin: '8px 0' }}>{text}</pre>
-      <button className="btn btn-sm" style={{ position: 'absolute', top: 6, right: 6 }} onClick={() => navigator.clipboard?.writeText(text).then(() => { setOk(true); setTimeout(() => setOk(false), 1500) })}>
+    <div className="copy-block">
+      <button className="btn btn-sm" onClick={() => navigator.clipboard?.writeText(text).then(() => { setOk(true); setTimeout(() => setOk(false), 1500) })}>
         {ok ? t('Copied') : t('Copy')}
       </button>
+      <pre>{text}</pre>
     </div>
   )
 }
