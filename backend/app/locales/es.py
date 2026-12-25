@@ -246,6 +246,8 @@ ES = {
     "It's your goal race: generate a plan with this race date to periodise and taper towards it.": "Es tu carrera objetivo: genera un plan con esta fecha de carrera para periodizar y afinar hacia ella.",
     "priority A, B or C": "prioridad A, B o C",
     "race does not exist": "carrera no existe",
+    "Time not understood: {time}. Use mm:ss or h:mm:ss.": "No entiendo el tiempo {time}. Usa mm:ss o h:mm:ss.",
+    "{time} is not a possible time for {km} km. Use mm:ss or h:mm:ss.": "{time} no es un tiempo posible para {km} km. Usa mm:ss o h:mm:ss.",
     "I need your VDOT (Settings › Profile) or a goal time to compute the strategy": "Necesito tu VDOT (Ajustes › Perfil) o un tiempo objetivo para calcular la estrategia",
     "activity does not exist": "actividad no existe",
     "Extra run {km} km": "Rodaje extra {km} km",

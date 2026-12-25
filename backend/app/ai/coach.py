@@ -192,7 +192,7 @@ def run_tool(s: Session, name: str, args: dict) -> Any:
         tl = S.training_load(s, 28)
         return {"series": tl["series"], "fitness_estimate_from_hr": S.fitness_estimate(s)}
     if name == "calculate_vdot":
-        v = vdot_from_race(RACE_DISTANCES_M[args["distance"]], parse_time(args["time"]))
+        v = vdot_from_race(RACE_DISTANCES_M[args["distance"]], parse_time(args["time"], RACE_DISTANCES_M[args["distance"]]))
         out = {"vdot": round(v, 1), "paces": training_paces(v).as_dict(), "predictions": race_predictions(v)}
         if args.get("save"):
             out["recalibration"] = S.recalibrate_paces(s, v, f"{args['distance']} {args['time']}")

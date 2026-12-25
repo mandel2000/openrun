@@ -16,6 +16,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+from ..i18n import _
+
 RACE_DISTANCES_M = {
     "1500": 1500.0,
     "mile": 1609.344,
@@ -51,7 +53,7 @@ def velocity_for_vo2(vo2: float) -> float:
 def predict_race_time(vdot: float, distance_m: float) -> float:
     """Race time (s) for which the VDOT equation equals `vdot` (bisection)."""
     lo, hi = distance_m / 1000 * 60, distance_m / 1000 * 60 * 20  # 1:00/km .. 20:00/km
-    for _ in range(100):
+    for _i in range(100):
         mid = (lo + hi) / 2
         if vdot_from_race(distance_m, mid) > vdot:
             lo = mid
@@ -138,13 +140,29 @@ def fmt_time(seconds: float) -> str:
     return f"{h}:{m:02d}:{sec:02d}" if h else f"{m}:{sec:02d}"
 
 
-def parse_time(text: str) -> float:
-    """'h:mm:ss' | 'mm:ss' -> seconds."""
-    parts = [float(p) for p in text.strip().split(":")]
+RACE_PACE_LIMITS = (130, 1200)  # s/km: faster than any world record from 1500 m up … walking
+
+
+def parse_time(text: str, distance_m: float | None = None) -> float:
+    """'h:mm:ss' | 'mm:ss' -> seconds. With the distance, times written without seconds are understood
+    too: '49' for a 10K is 49 minutes and '1:40' for a half is 1 h 40 min. Raises ValueError when no
+    reading gives a possible pace."""
+    try:
+        parts = [float(p) for p in text.strip().split(":")]
+    except ValueError:
+        parts = []
+    if not 1 <= len(parts) <= 3 or any(not 0 <= p < math.inf for p in parts):
+        raise ValueError(_("Time not understood: {time}. Use mm:ss or h:mm:ss.", time=text))
     total = 0.0
     for p in parts:
         total = total * 60 + p
-    return total
+    if not distance_m:
+        return total
+    lo, hi = RACE_PACE_LIMITS
+    for seconds in (total, total * 60) if len(parts) < 3 else (total,):  # at most one can be in range
+        if lo <= seconds / (distance_m / 1000) <= hi:
+            return seconds
+    raise ValueError(_("{time} is not a possible time for {km} km. Use mm:ss or h:mm:ss.", time=text, km=f"{distance_m / 1000:g}"))
 
 
 def race_predictions(vdot: float) -> dict:

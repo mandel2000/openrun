@@ -486,3 +486,18 @@ def test_scheduler_spreads_users_and_backs_off_on_garmin_429(monkeypatch):
     assert not G.cooling_down()
     G.note_error(type("GarminConnectTooManyRequestsError", (Exception,), {})("slow down"))
     assert G.cooling_down() and scheduler.tick() == {}
+
+
+def test_short_race_times_through_the_api():
+    c = TestClient(main.app, client=("127.0.0.1", 5000))
+    r = c.get("/api/vdot", params={"distance": "10k", "time": "49"})
+    assert r.status_code == 200 and 40 < r.json()["vdot"] < 43
+    assert c.get("/api/vdot", params={"distance": "10k", "time": "4"}).status_code == 400
+    body = {"goal": "half", "weeks": 10, "recent_race_distance": "10k", "recent_race_time": "49", "goal_time": "1:40"}
+    p = c.post("/api/plan", json=body).json()
+    assert 40 < p["vdot_start"] < 43 and p["goal_time"] == "1:40:00"
+    race = c.post("/api/races", json={"name": "Half", "date": "2099-01-01", "distance_m": 21097.5, "goal_time": "1:45"}).json()
+    assert race["goal_time_s"] == 6300
+    assert c.put(f"/api/races/{race['id']}", json={"result_time": "1:44"}).json()["result_time_s"] == 6240
+    assert c.put(f"/api/races/{race['id']}", json={"result_time": "x"}).status_code == 400
+    c.delete(f"/api/races/{race['id']}")

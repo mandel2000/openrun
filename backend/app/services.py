@@ -53,7 +53,7 @@ def update_athlete(s: Session, **fields) -> dict:
 
 
 def set_race_result(s: Session, distance: str, time: str) -> dict:
-    v = vdot_from_race(RACE_DISTANCES_M[distance], parse_time(time))
+    v = vdot_from_race(RACE_DISTANCES_M[distance], parse_time(time, RACE_DISTANCES_M[distance]))
     update_athlete(s, vdot=round(v, 1), vdot_source=f"race {distance} {time}")
     return athlete_profile(s)
 
@@ -71,10 +71,10 @@ def create_plan(s: Session, params: dict) -> dict:
     if not p.get("start_date"):
         p["start_date"] = dt.date.today() + dt.timedelta(days=1)
     if p.get("goal_time") and not p.get("goal_time_s"):
-        p["goal_time_s"] = parse_time(p.pop("goal_time"))
+        p["goal_time_s"] = parse_time(p.pop("goal_time"), RACE_DISTANCES_M.get(p.get("goal")))
     p.pop("goal_time", None)
     if p.get("recent_race_time") and not p.get("recent_race_time_s"):
-        p["recent_race_time_s"] = parse_time(p.pop("recent_race_time"))
+        p["recent_race_time_s"] = parse_time(p.pop("recent_race_time"), RACE_DISTANCES_M.get(p.get("recent_race_distance")))
     p.pop("recent_race_time", None)
     if not p.get("vdot") and not p.get("recent_race_distance") and a.vdot:
         p["vdot"] = a.vdot
