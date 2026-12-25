@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, fmtDate, useApi } from '../api'
+import { api, CROSS_LABEL, fmtDate, useApi, type CrossSport } from '../api'
 import { Banner, Icon } from '../ui'
 import { TenScale } from './Effort'
 import { t } from '../i18n'
@@ -22,17 +22,19 @@ export default function PainCard({ onChanged }: { onChanged: () => void }) {
   const [area, setArea] = useState<string | null>(null)
   const [level, setLevel] = useState<number | null>(null)
   const [limp, setLimp] = useState(false)
+  const [cross, setCross] = useState<CrossSport | ''>('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   if (!data) return null
   const on = data.active
   const theArea = area ?? (on ? data.area : null)
   const form = open || (on && !data.asked_today)
+  const stops = limp || (level != null && (level > 5 || (on && data.action === 'stop' && level > 2)))
   const send = async () => {
     setBusy(true)
     setMsg(null)
     try {
-      const r = await api.post<View>('/api/pain', { area: theArea, level, limp })
+      const r = await api.post<View>('/api/pain', { area: theArea, level, limp, cross: stops && cross ? cross : null })
       setData(r); setOpen(false); setLevel(null); setLimp(false); setArea(null)
       setMsg(r.cleared ? t('Great, no pain: back to your plan.') : r.changed ? t('Plan adjusted: {n} sessions changed.', { n: r.changed }) : null)
       onChanged()
@@ -71,6 +73,14 @@ export default function PainCard({ onChanged }: { onChanged: () => void }) {
             <TenScale label={t('Pain, 0 to 10')} from={0} value={level} words={[t('None'), t('Unbearable')]} onPick={setLevel} />
           </div>
           <label className="row small" style={{ gap: 8, flexWrap: 'nowrap' }}><input type="checkbox" checked={limp} onChange={(e) => setLimp(e.target.checked)} />{t('It makes me limp or changes how I run')}</label>
+          {stops && (
+            <label className="field">{t('Meanwhile, instead of running')}
+              <select value={cross} onChange={(e) => setCross(e.target.value as CrossSport | '')}>
+                <option value="">{t('Rest')}</option>
+                {Object.entries(CROSS_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              </select>
+            </label>
+          )}
           <div className="row">
             <button className="btn btn-primary btn-sm" disabled={busy || level == null || !theArea} onClick={send}>{on ? t('Update') : t('Adjust my plan')}</button>
             {on && open && data.asked_today && <button className="btn btn-ghost btn-sm" onClick={() => setOpen(false)}>{t('Cancel')}</button>}

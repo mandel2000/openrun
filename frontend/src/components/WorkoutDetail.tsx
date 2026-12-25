@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, EFFORTS, fmtDate, fmtDur, fmtPace, iso, PHASE_LABEL, STATUS_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type Effort, type Step, type Workout } from '../api'
+import { api, EFFORTS, fmtDate, fmtDur, fmtPace, iso, PHASE_LABEL, STATUS_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type Effort, type Step, type Workout, CROSS_LABEL, isCross, sportIcon, type CrossSport } from '../api'
 import { ExerciseList, RoutineBlock } from './Exercises'
 import { Banner, Icon, Segmented, Sheet, Skeleton } from '../ui'
 import StepProfile, { KIND } from './StepProfile'
@@ -42,7 +42,7 @@ export function Steps({ steps, hl, prefix = '' }: { steps: Step[]; hl?: string |
 export function WorkoutMeta({ w }: { w: Workout }) {
   return (
     <span className="num">
-      {w.sport === 'running' ? `${w.distance_km} km · ${fmtDur(w.duration_min)}` : `${fmtDur(w.duration_min || 45)} · ${t('strength')}`}
+      {w.sport === 'running' ? `${w.distance_km} km · ${fmtDur(w.duration_min)}` : `${fmtDur(w.duration_min || 45)}${isCross(w.sport) ? '' : ` · ${t('strength')}`}`}
     </span>
   )
 }
@@ -129,6 +129,18 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
     }
   }
 
+  const cross = async (sport: CrossSport | null) => {
+    setBusy(true)
+    setMsg(null)
+    try {
+      const r = await api.post<Workout>(`/api/workouts/${w.id}/cross`, { sport })
+      setW(r)
+      setSwapping(false)
+      setMsg({ tone: 'ok', text: t('Changed to “{title}”', { title: r.title }) })
+      onChange()
+    } catch (e) { setMsg({ tone: 'bad', text: (e as Error).message }) } finally { setBusy(false) }
+  }
+
   return (
     <Sheet title={w.title} onClose={onClose} labelledBy="wd-title">
       <div className="row small text-2" style={{ marginBottom: 12 }}>
@@ -142,6 +154,13 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
       {swapping ? (
         <>
           <SwapList w={w} busy={busy} onPick={swap} />
+          <div style={{ marginTop: 16 }}>
+            <div className="micro" style={{ marginBottom: 6 }}>{t('Or without impact')}</div>
+            <div className="chips-pick">
+              {(Object.keys(CROSS_LABEL) as CrossSport[]).map((k) => <button key={k} className="chip chip-outline" disabled={busy} onClick={() => cross(k)}><Icon name={sportIcon(k)} size={16} />{CROSS_LABEL[k]}</button>)}
+            </div>
+            <p className="small muted" style={{ margin: '8px 0 0' }}>{t('Same minutes and structure, by effort instead of pace. It is not sent to the watch.')}</p>
+          </div>
           <div className="actions" style={{ marginTop: 12 }}>
             <button className="btn" onClick={() => setSwapping(false)}>{t('Keep this workout')}</button>
           </div>
@@ -152,7 +171,7 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
           <p style={{ marginTop: 12 }} className="text-2">{w.description}</p>
           {w.swapped_from && <p className="small muted">{t('Replaces “{title}” from the original plan.', { title: w.swapped_from })}</p>}
           {w.note && <Banner>{w.note}</Banner>}
-          {w.sport === 'running' && <Steps steps={w.steps} hl={hl} />}
+          {(w.sport === 'running' || (isCross(w.sport) && w.steps.length > 1)) && <Steps steps={w.steps} hl={hl} />}
           {w.sport === 'strength' && w.exercises && <ExerciseList items={w.exercises} storeKey={`ex-${w.id}`} />}
           {w.sport === 'running' && (w.intensity === 'high' || w.intensity === 'moderate' || w.type === 'race') && <RoutineBlock kind="warmup" />}
           {w.sport === 'running' && <RoutineBlock kind="mobility" />}
@@ -167,11 +186,12 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
                 <Icon name="watch" />{w.garmin_workout_id ? t('Resend to watch') : t('Send to watch')}
               </button>
             )}
-            {w.sport === 'strength' && (
+            {w.sport !== 'running' && (
               <button className={`btn ${w.status === 'done' ? '' : 'btn-primary'}`} disabled={busy} onClick={() => act(() => api.post(`/api/workouts/${w.id}/done`), w.status === 'done' ? t('Unmarked') : t('Session done!'))}>
                 <Icon name="check" />{w.status === 'done' ? t('Unmark') : t('Mark as done')}
               </button>
             )}
+            {open && isCross(w.sport) && w.swapped_from && <button className="btn" disabled={busy} onClick={() => cross(null)}><Icon name="activity" />{t('Back to running')}</button>}
             {canSwap && <button className="btn" disabled={busy} onClick={() => { setMsg(null); setSwapping(true) }}><Icon name="refresh" />{t('Change workout')}</button>}
             <button className="btn" disabled={busy || w.status === 'skipped'} onClick={() => act(() => api.post(`/api/workouts/${w.id}/skip`), t('Marked as skipped'))}>
               <Icon name="skip" />{t('Skip')}

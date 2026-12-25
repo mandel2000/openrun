@@ -252,7 +252,7 @@ export default function RacesPage({ plan, reload }: { plan: Plan | null; reload:
         <Sheet title={t('Plan for {name}', { name: planFor.name })} onClose={() => setPlanFor(null)} labelledBy="pf-title">
           <Banner tone="info">{t('This replaces your active plan')}{plan ? ` (“${plan.name}”)` : ''}.</Banner>
           <div style={{ marginTop: 12 }}>
-            <PlanForm initial={{ ...planPrefs(plan), goal: goalFor(planFor.distance_m), race_date: planFor.date }} onCreated={() => { setPlanFor(null); changed() }} onCancel={() => setPlanFor(null)} />
+            <PlanForm bare initial={{ ...planPrefs(plan), goal: goalFor(planFor.distance_m), race_date: planFor.date }} onCreated={() => { setPlanFor(null); changed() }} onCancel={() => setPlanFor(null)} />
           </div>
         </Sheet>
       )}

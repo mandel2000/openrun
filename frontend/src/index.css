@@ -533,3 +533,4 @@ body.dragging, body.dragging * { cursor: grabbing !important; -webkit-user-selec
   .today-grid > .stack > * { margin: 0; }
   .today-grid .today-week { order: 1; }
 }
+.recover { padding: 12px; margin-bottom: 14px; border-radius: var(--r-md); background: var(--accent-soft); cursor: pointer; }

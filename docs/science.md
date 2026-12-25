@@ -134,6 +134,14 @@ The mode changes how much training there is, never the paces (those come from cu
 - Running comes back when walking hurts 2/10 or less, alternating running and walking with a day between runs: 10×(1′/1′), 8×(2′/1′), 5×(4′/1′), 3×(8′/1′), 25′ without stopping, then a week at −30 %. The first step depends on the days off (≤ 3 days: the last one; > 28: the first). Pain of 3–5 repeats the step two days later. Graded run–walk return follows Warden, Davis & Fredericson 2014 (*JOSPT* 44:749–765); the exact steps are OpenRun's.
 - Bone-prone areas (foot, shin, hip) and strong pain show the warning signs of a stress injury. This is general guidance, not a diagnosis.
 
+### Cross-training
+- A run can be done on the bike, elliptical, swimming or deep-water running: same minutes and structure, by effort instead of pace. Deep-water running keeps aerobic performance for up to 6 weeks in trained athletes (Reilly, Dowzer & Cable 2003, *J Sports Sci* 21:959–972). Other sports are less specific, so they replace single sessions, not the plan.
+- A plan can include easy cross-training on days without a run (30–60 min, like the week's easy runs, shorter on recovery weeks, none in the taper). It does not count as running km.
+
+### From one plan to the next
+- After a race the next plan starts with easy running only: 1 week after a 5K or 10K, 2 after a half, 3 after a marathon, with the first 1, 2, 3 and 7 days without running. Daniels gives about one easy day per 3 km raced before any hard session, which these weeks cover; the volumes (from 25–70 % of the usual week) are OpenRun's.
+- If the next race is far away, base weeks fill the time until its plan starts. The usual volume is the mean of the four biggest weeks of the last ten, because the taper is not representative.
+
 ### Post-run analysis and automatic paces
 - Garmin records one lap per executed workout step (`wktStepIndex` = step order − 1; repeats share an index), so each interval is compared with its pace range, ±2 % tolerance.
 - Verdict (quality sessions only): "easier" when intervals average ≥ 2 % faster without HR above LTHR + 2 % (threshold/marathon; HR lags in I/R and is not used); "harder" when half the intervals are ≥ 3 % slower or HR exceeds LTHR + 5 % at pace.

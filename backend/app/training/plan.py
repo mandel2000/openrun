@@ -47,7 +47,7 @@ import math
 import random
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from typing import Literal
 
@@ -137,6 +137,9 @@ class PlanRequest:
     seed: int | None = None  # varies session choice between athletes, stable for the same request
     rotate_days: bool = True  # move the hard day between valid weekdays from week to week
     effort: Effort = "medium"  # how much the plan asks for: volume, hard sessions, repetitions
+    cross_days: list[int] | None = None  # weekdays for easy cross-training, besides the running days
+    cross_sport: str = "bike"
+    recovery_from: str | None = None  # goal just raced (5k..marathon): easy weeks first, then the plan
 
 
 @dataclass
@@ -681,7 +684,73 @@ def _strength(req: PlanRequest, week_runs: dict[int, W.Workout], phase: str, is_
     return out
 
 
+# Easy weeks after a race: share of the usual weekly km, and days without running at the start. Daniels
+# gives ~1 easy day per 3 km raced (half 7, marathon 14) before any hard session; the volumes are ours.
+POST_RACE = {"5k": ((0.7,), 1), "10k": ((0.6,), 2), "half": ((0.4, 0.7), 3), "marathon": ((0.25, 0.45, 0.65), 7)}
+
+
+def recovery_block(req: PlanRequest, run_days: list[int], race: str, bridge: int = 0) -> list[PlanWeek]:
+    """Weeks between a race and the next plan: easy running only, then `bridge` base weeks."""
+    shares, off = POST_RACE[race]
+    vdot = resolve_vdot(req)
+    paces = training_paces(vdot)
+    out = []
+    for wi, share in enumerate([*shares, *(0.75 if i % 4 == 3 else 0.9 for i in range(bridge))]):
+        easy_only = wi < len(shares)
+        vol = min(req.current_weekly_km * share, req.max_weekly_km or 999)
+        week = PlanWeek(wi + 1, "recovery" if easy_only else "base", vol, vdot, is_recovery=easy_only)
+        dates = _week_dates(req.start_date, wi)
+        days = [d for d in run_days if wi or d >= off]
+        for i, d in enumerate(days):
+            km = max(3.0, vol / max(len(days), 1) * (1.25 if d == req.long_run_day else 0.95))
+            if i == 0 and (wi == len(shares) - 1 and race != "marathon" or not easy_only):
+                w = W.easy_with_strides(paces, km, 4)
+            else:
+                w = W.recovery_run(paces, km) if easy_only and wi == 0 else W.easy_run(paces, km, "feel" if easy_only else "easy")
+            w.date, w.phase = dates[d].isoformat(), week.phase
+            week.workouts.append(w)
+        out.append(week)
+    return out
+
+
 def generate_plan(req: PlanRequest) -> dict:
+    if not req.recovery_from:
+        return _generate(req)
+    if req.recovery_from not in POST_RACE:
+        raise ValueError("recovery_from must be 5k, 10k, half or marathon")
+    n = len(POST_RACE[req.recovery_from][0])
+    first = _week_dates(req.start_date, 0)[0]
+    main = replace(req, start_date=first + dt.timedelta(weeks=n), recovery_from=None, weeks=req.weeks,
+                   longest_recent_run_km=min(req.longest_recent_run_km, LONG_RUN_CAP[req.goal][req.level]))
+    planned = main.start_date  # _generate moves it when the race is far away
+    if req.race_date and (req.race_date - planned).days < 7:
+        raise ValueError(_("There is no time to recover before that race: pick a later one, or skip the recovery weeks."))
+    out = _generate(main)
+    gap = (dt.date.fromisoformat(out["start_date"]) - planned).days // 7  # race far away: the plan starts later
+    block = recovery_block(replace(req, start_date=first, long_run_day=out["long_run_day"]), out["run_days"], req.recovery_from, gap)
+    for i, wk in enumerate(out["weeks"]):
+        wk["index"] = len(block) + i + 1
+    out["weeks"] = [w.to_dict() for w in block] + out["weeks"]
+    out["start_date"], out["recovery_from"] = first.isoformat(), req.recovery_from
+    if gap:
+        out["warnings"] = out["warnings"][1:]
+    return out
+
+
+def _cross(req: PlanRequest, week_runs: dict[int, W.Workout], phase: str, is_rec: bool, dates: list[dt.date]) -> list[W.Workout]:
+    """Easy sessions without impact on the chosen days that have no run."""
+    easy = [w.duration_min for w in week_runs.values() if w and w.intensity == "low" and w.type != "long"]
+    minutes = min(60.0, max(30.0, sum(easy) / len(easy) if easy else 40.0)) * (0.75 if is_rec else 1)
+    out = []
+    for d in sorted(set(d % 7 for d in req.cross_days or [])):
+        if not week_runs.get(d):
+            w = W.cross_easy(req.cross_sport, minutes)
+            w.date, w.phase = dates[d].isoformat(), phase
+            out.append(w)
+    return out
+
+
+def _generate(req: PlanRequest) -> dict:
     if req.run_days:
         run_days = sorted(set(int(d) % 7 for d in req.run_days))
         req.days_per_week = len(run_days)
@@ -720,6 +789,11 @@ def generate_plan(req: PlanRequest) -> dict:
                               goal=f"{goal_vdot:.1f}", now=f"{vdot0:.1f}", pred=fmt_time(pred)))
     if not (req.recent_race_distance or req.vdot):
         warnings.append(_("No recent race: paces are estimated. Do a 5K or 30' test in week 1-2 to calibrate."))
+    if req.cross_days:
+        if req.cross_sport not in W.CROSS_SPORTS:
+            raise ValueError("cross_sport must be bike, elliptical, swim or aqua")
+        if len(set(run_days) | set(d % 7 for d in req.cross_days)) == 7:
+            warnings.append(_("There is no full rest day left in the week: leave at least one if you feel tired."))
     if n_days <= 2 and req.goal in ("half", "marathon"):
         warnings.append(_("With {n} running day(s) a week the plan stays conservative: for a {goal} at least 3 days are recommended.",
                           n=n_days, goal=_label(req.goal)))
@@ -913,7 +987,9 @@ def generate_plan(req: PlanRequest) -> dict:
 
         if req.include_strength and phase != "taper" and not is_race_week:
             week.workouts += _strength(req, assigned, phase, is_rec, dates)
-            week.workouts.sort(key=lambda w: (w.date, w.sport != "running"))
+        if req.cross_days and phase != "taper" and not is_race_week:
+            week.workouts += _cross(req, assigned, phase, is_rec, dates)
+        week.workouts.sort(key=lambda w: (w.date, w.sport != "running"))
         weeks.append(week)
 
     final_vdot = weeks[-1].vdot
@@ -929,6 +1005,8 @@ def generate_plan(req: PlanRequest) -> dict:
         "run_days": run_days,
         "long_run_day": L,
         "strength_days": sorted(set(d % 7 for d in req.strength_days)) if req.include_strength and req.strength_days else None,
+        "cross_days": sorted(set(d % 7 for d in req.cross_days)) if req.cross_days else None,
+        "cross_sport": req.cross_sport if req.cross_days else None,
         "max_weekly_km": req.max_weekly_km,
         "hills": req.hills,
         "vdot_start": round(vdot0, 1),

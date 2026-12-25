@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { addDays, api, DAY_NAMES, daysBetween, DIST_LABEL, EFFORT_LABEL, EFFORTS, fmtDate, iso, PHASE_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type Effort, type PaceRange, type Plan, type PlanWeek, type Race, type Workout } from '../api'
+import { addDays, api, CROSS_LABEL, isCross, type CrossSport, DAY_NAMES, daysBetween, DIST_LABEL, EFFORT_LABEL, EFFORTS, fmtDate, iso, PHASE_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type Effort, type PaceRange, type Plan, type PlanWeek, type Race, type Workout } from '../api'
 import WorkoutDetail from '../components/WorkoutDetail'
+import NextPlanCard from '../components/NextPlan'
 import { DragGhost, useWorkoutDrag } from '../components/dnd'
 import { Banner, Icon, Sheet, Skeleton } from '../ui'
 import { t } from '../i18n'
@@ -47,8 +48,11 @@ export function planPrefs(plan?: Plan | null): Record<string, unknown> | undefin
   return {
     ...base, run_days: plan.run_days, long_run_day: plan.long_run_day ?? 6, max_weekly_km: plan.max_weekly_km ?? '',
     include_strength: !!plan.strength_days?.length, strength_days: plan.strength_days ?? [], hills: plan.hills ?? true,
+    cross_days: plan.cross_days ?? [], cross_sport: plan.cross_sport ?? 'bike',
   }
 }
+
+const RECOVERY: Record<string, string> = { '5k': t('1 week'), '10k': t('1 week'), half: t('2 weeks'), marathon: t('3 weeks') }
 
 const EFFORT_HELP: Record<Effort, string> = {
   easy: t('One hard session a week, shorter, with a slow build-up and a recovery week every 3. To enjoy it or come back.'),
@@ -56,11 +60,12 @@ const EFFORT_HELP: Record<Effort, string> = {
   demanding: t('More km and more reps, with up to two hard sessions a week from 4 running days. If you recover well.'),
 }
 
-export function PlanForm({ onCreated, onCancel, initial }: { onCreated: () => void; onCancel?: () => void; initial?: Record<string, unknown> }) {
+export function PlanForm({ onCreated, onCancel, initial, bare }: { onCreated: () => void; onCancel?: () => void; bare?: boolean; initial?: Record<string, unknown> }) {
   const [f, setF] = useState(() => ({
     goal: 'half', race_date: '', weeks: '', run_days: DEFAULT_RUN_DAYS, long_run_day: 6, current_weekly_km: '25' as number | string,
     longest_recent_run_km: '12' as number | string, level: 'intermediate', effort: 'medium' as Effort, recent_race_distance: '10k', recent_race_time: '', goal_time: '',
-    max_weekly_km: '' as number | string, hills: true, include_strength: false, strength_days: [] as number[], ...initial,
+    max_weekly_km: '' as number | string, hills: true, include_strength: false, strength_days: [] as number[], cross_days: [] as number[], cross_sport: 'bike' as CrossSport,
+    recovery_from: '', start_date: '', ...initial,
   }))
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -68,6 +73,8 @@ export function PlanForm({ onCreated, onCancel, initial }: { onCreated: () => vo
   const runDays = f.run_days as number[]
   const longDay = runDays.includes(f.long_run_day as number) ? f.long_run_day as number : runDays[runDays.length - 1]
   const strengthDays = f.strength_days as number[]
+  const crossDays = (f.cross_days as number[]).filter((d) => !runDays.includes(d))
+  const raced = initial?.recovery_from as string | undefined
   const beforeKey = f.include_strength && strengthDays.some((d) => (d + 1) % 7 === longDay)
 
   const submit = async (e: React.FormEvent) => {
@@ -80,7 +87,8 @@ export function PlanForm({ onCreated, onCancel, initial }: { onCreated: () => vo
     setErr(null)
     const body: Record<string, unknown> = { ...f, long_run_day: longDay, weeks: f.race_date ? undefined : num(f.weeks),
       max_weekly_km: num(f.max_weekly_km) || undefined, current_weekly_km: km, longest_recent_run_km: longest }
-    for (const k of ['race_date', 'recent_race_time', 'goal_time']) if (!body[k]) delete body[k]
+    if (crossDays.length) body.cross_days = crossDays; else { delete body.cross_days; delete body.cross_sport }
+    for (const k of ['race_date', 'recent_race_time', 'goal_time', 'recovery_from', 'start_date']) if (!body[k]) delete body[k]
     if (!f.recent_race_time) delete body.recent_race_distance
     if (f.goal === 'base') delete body.goal_time
     if (!f.include_strength || !strengthDays.length) delete body.strength_days
@@ -95,9 +103,15 @@ export function PlanForm({ onCreated, onCancel, initial }: { onCreated: () => vo
   }
 
   return (
-    <form className="card" onSubmit={submit}>
-      <div className="card-head"><h2>{t('New plan')}</h2>{onCancel && <button type="button" className="btn btn-ghost" onClick={onCancel}>{t('Cancel')}</button>}</div>
+    <form className={bare ? '' : 'card'} onSubmit={submit}>
+      {!bare && <div className="card-head"><h2>{t('New plan')}</h2>{onCancel && <button type="button" className="btn btn-ghost" onClick={onCancel}>{t('Cancel')}</button>}</div>}
       <p className="muted small">{t('Periodisation base → build → peak → taper, ~80/20 intensity, VDOT paces (Daniels) and ≤10%/week progression with recovery weeks.')}</p>
+      {raced && (
+        <label className="row recover" style={{ gap: 10, flexWrap: 'nowrap', alignItems: 'flex-start' }}>
+          <input type="checkbox" checked={!!f.recovery_from} onChange={(e) => set('recovery_from', e.target.checked ? raced : '')} />
+          <span><b>{t('Start with recovery weeks')}</b><span className="small text-2" style={{ display: 'block' }}>{t('Easy running only after your {race}: {n}. The training weeks come after.', { race: DIST_LABEL[raced] ?? raced, n: RECOVERY[raced] })}</span></span>
+        </label>
+      )}
       <div className="form-grid">
         <label className="field">{t('Goal')}
           <select value={f.goal} onChange={(e) => set('goal', e.target.value)}>{GOALS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
@@ -179,6 +193,15 @@ export function PlanForm({ onCreated, onCancel, initial }: { onCreated: () => vo
               </span>
               {beforeKey && <span className="small" style={{ color: 'var(--warn)' }}>{t('One strength day is the day before your long run: that session will be lighter.')}</span>}
             </>
+          )}
+        </div>
+        <div className="field" style={{ gridColumn: '1 / -1' }}>
+          <span>{t('Cross-training (optional)')} <span className="muted">· {t('easy, on days without running')}</span></span>
+          <DayPicker value={crossDays} onChange={(v) => set('cross_days', v.filter((d) => !runDays.includes(d)))} max={4} label={t('Cross-training days')} />
+          {crossDays.length > 0 && (
+            <select aria-label={t('Cross-training sport')} value={f.cross_sport as string} onChange={(e) => set('cross_sport', e.target.value)}>
+              {Object.entries(CROSS_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </select>
           )}
         </div>
       </div>
@@ -272,7 +295,7 @@ function WChip({ w, onPick, dnd }: { w: Workout; onPick: (w: Workout) => void; d
       onClick={() => { if (!dnd.suppressClick.current) onPick(w) }}>
       <span className="t">{w.race_id ? '🏁 ' : ''}{w.title.replace(/^🏁\s*/, '')}</span>
       <span className="m row" style={{ gap: 6 }}>
-        {w.sport === 'running' ? `${w.distance_km} km` : t('Strength')}
+        {w.sport === 'running' ? `${w.distance_km} km` : isCross(w.sport) ? `${Math.round(w.duration_min)}′` : t('Strength')}
         {w.garmin_workout_id && <Icon name="watch" size={13} label={t('On Garmin')} />}
         {w.extra && <span>· {t('optional')}</span>}
         {w.status === 'modified' && <span>· {t('adjusted')}</span>}
@@ -295,7 +318,7 @@ function WeekRow({ w, open, current, toggle, onPick, onAdd, dnd }: {
       <button className={`weekhead ${current ? 'current' : ''}`} aria-expanded={open} aria-controls={`${id}-body`} onClick={toggle}>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontWeight: 700 }}>
-            {t('W')}{w.index} · {PHASE_LABEL[w.phase] ?? w.phase}{w.is_recovery ? ` · ${t('recovery week')}` : ''}
+            {t('W')}{w.index} · {PHASE_LABEL[w.phase] ?? w.phase}{w.is_recovery && w.phase !== 'recovery' ? ` · ${t('recovery week')}` : ''}
             <span className="muted" style={{ fontWeight: 500 }}> · {fmtDate(w.start, { day: 'numeric', month: 'short' })}–{fmtDate(w.end, { day: 'numeric', month: 'short' })}</span>
           </div>
           <div className="row small muted" style={{ marginTop: 6, flexWrap: 'nowrap' }}>
@@ -431,6 +454,7 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
 
   return (
     <div className="stack">
+      <NextPlanCard onCreated={reload} />
       <div className="card">
         <div className="row spread">
           <div style={{ minWidth: 0 }}>

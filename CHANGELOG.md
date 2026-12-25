@@ -5,6 +5,8 @@ All notable changes to OpenRun are documented here. The format follows [Keep a C
 ## [Unreleased]
 
 ### Added
+- Cross-training: swap any run for bike, elliptical, swimming or deep-water running (and back), add easy sessions on days without running when creating a plan, or use it while an injury keeps you from running. Rides and swims synced that day complete the session.
+- When a plan ends, OpenRun shows the result and prepares the next one from your current volume, with recovery weeks first after a race.
 - Perceived effort: rate each run 1–10 in Today or in the activity. If several sessions feel harder than expected, OpenRun proposes four lighter days; paces don't change.
 - Pain tracking: say what hurts and how much, and the plan lightens or stops running. Afterwards it brings running back step by step with run–walk sessions, and restores the plan when the pain is gone.
 - Offline copy: Today, Plan, Activities and Races open without a connection with the last data seen on that device. Changes still need a connection, and the copy is deleted when signing in or out.

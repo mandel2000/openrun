@@ -33,10 +33,15 @@ export type Workout = {
   phase: string
   distance_km: number
   duration_min: number
-  sport: 'running' | 'strength'
+  sport: 'running' | 'strength' | CrossSport
   exercises?: { name: string; sets: number; reps: string; rest_s: number; cue: string; load?: string }[]
   swapped_from?: string
 }
+
+export type CrossSport = 'bike' | 'elliptical' | 'swim' | 'aqua'
+export const CROSS_LABEL: Record<CrossSport, string> = { bike: t('Bike'), elliptical: t('Elliptical'), swim: t('Swim'), aqua: t('Deep-water running') }
+export const isCross = (sport: string): sport is CrossSport => sport in CROSS_LABEL
+export const sportIcon = (sport: string) => (sport === 'strength' ? 'dumbbell' : sport === 'bike' || sport === 'elliptical' ? 'bike' : sport === 'swim' || sport === 'aqua' ? 'waves' : 'activity')
 
 export type PlanWeek = {
   index: number
@@ -75,6 +80,8 @@ export type Plan = {
   run_days?: number[]
   long_run_day?: number
   strength_days?: number[] | null
+  cross_days?: number[] | null
+  cross_sport?: CrossSport | null
   max_weekly_km?: number | null
   hills?: boolean
 }
@@ -173,7 +180,7 @@ export const iso = (d: Date) => {
 
 export const DAY_NAMES = [t('Mon'), t('Tue'), t('Wed'), t('Thu'), t('Fri'), t('Sat'), t('Sun')]
 
-export const PHASE_LABEL: Record<string, string> = { base: t('Base'), build: t('Build'), peak: t('Peak'), taper: t('Taper'), race: t('Race') }
+export const PHASE_LABEL: Record<string, string> = { base: t('Base'), build: t('Build'), peak: t('Peak'), taper: t('Taper'), race: t('Race'), recovery: t('Recovery') }
 export const STATUS_LABEL: Record<string, string> = { planned: t('Planned'), done: t('Done'), skipped: t('Skipped'), modified: t('Adjusted') }
 export const DIST_LABEL: Record<string, string> = { '1k': '1K', mile: t('Mile'), '5k': '5K', '10k': '10K', half: t('Half marathon'), marathon: t('Marathon') }
 
