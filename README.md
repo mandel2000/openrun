@@ -40,6 +40,7 @@
 - **Weather**: forecast temperature and dew point at your usual training hour, shown with the next sessions (paces are not changed).
 - **Race strategy**: per-km pacing at even effort on the real course profile (GPX/TCX/KML or link), forecast heat on race day, fuelling plan, and a race workout on your watch.
 - **Activities**: map, synced pace/HR/elevation charts, km splits and running dynamics.
+- **Images to share** on Strava or in a story: summary, map, reps, km splits or charts, made in your browser, with the start and finish hidden by default.
 - **Records and predictions** (1K to marathon), training load (TRIMP, CTL/ATL), weekly review with an AI comment.
 - **AI coach** inside the app (NVIDIA or Gemini free tiers, Ollama locally, or Anthropic/OpenAI/Groq/OpenRouter APIs) or from **Claude Desktop / Gemini CLI via MCP** using your own subscription. Paces are always computed by the server from your VDOT, never by the model.
 - **Multi-user** with invitation links: each person has their own plan, Garmin account, coach, data and personal MCP token. Per-user daily AI limits.
