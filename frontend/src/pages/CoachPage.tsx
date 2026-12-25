@@ -105,7 +105,7 @@ export default function CoachPage({ onChange }: { onChange: () => void }) {
       {info.data?.demo && <Banner tone="info">{t('The AI coach is off in the demo. In your own install it reads your data and changes your plan; it can run on a free provider, locally with Ollama, or from Claude Desktop via MCP.')}</Banner>}
       {info.data && !info.data.configured && !info.data.demo && (
         <Banner>
-          {t('The coach has no AI provider configured. Options with no extra subscription are in')} <a href="#ajustes">{t('Settings › AI coach')}</a> {t('(free Gemini or NVIDIA, local Ollama, or your Claude via MCP).')}
+          {t('The coach has no AI provider configured. Options with no extra subscription are in')} <a href="#ajustes/entreno">{t('Settings › AI coach')}</a> {t('(free Gemini or NVIDIA, local Ollama, or your Claude via MCP).')}
         </Banner>
       )}
       <div className="msgs" aria-live="polite">

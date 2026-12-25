@@ -883,32 +883,33 @@ function SupportCard() {
   )
 }
 
-function Section({ title }: { title: string }) {
-  return <h2 className="micro" style={{ margin: '12px 0 -4px', letterSpacing: '.06em' }}>{title}</h2>
+type Sec = 'cuenta' | 'datos' | 'entreno' | 'app' | 'admin'
+const readSec = (hash: string, admin: boolean): Sec => {
+  const h = hash.split('/')[1] as Sec
+  return (['cuenta', 'datos', 'entreno', 'app', ...(admin ? ['admin'] : [])] as Sec[]).includes(h) ? h : 'cuenta'
 }
 
 export default function SettingsPage({ onChange, me, onMe }: { onChange: () => void; me: Me | null; onMe: () => void }) {
   const net = useApi<Net>('/api/network')
   const admin = !!me?.is_admin
   const selfHost = admin && !!net.data && !net.data.public
+  const [hash, setHash] = useState(window.location.hash) // #ajustes/<section>: other pages link to one
+  useEffect(() => {
+    const on = () => setHash(window.location.hash)
+    window.addEventListener('hashchange', on)
+    return () => window.removeEventListener('hashchange', on)
+  }, [])
+  const sec = readSec(hash, admin)
+  const options: [Sec, string][] = [['cuenta', t('Account')], ['datos', t('Data')], ['entreno', t('Training')], ['app', t('App')]]
+  if (admin) options.push(['admin', t('Admin')])
   return (
     <div className="stack" style={{ maxWidth: 820 }}>
-      {me && <AccountCard me={me} onMe={onMe} />}
-      <Section title={t('Your data')} />
-      <GarminCard onChange={onChange} demo={!!me?.is_demo} />
-      <HistoryImportCard />
-      <ImportCard />
-      {'bluetooth' in navigator && <HelioCard />}
-      <Section title={t('Training')} />
-      <ProfileCard />
-      <AutomationCard selfHost={selfHost} />
-      <CoachCard admin={admin} />
-      <Section title={t('App')} />
-      <MobileCard data={net.data ?? null} selfHost={selfHost} />
-      <NotificationsCard />
-      <ThemeCard />
-      <SupportCard />
-      {me?.is_admin && <><Section title={t('Administration')} /><UsersCard me={me} /></>}
+      <Segmented label={t('Section')} value={sec} onChange={(v: Sec) => { window.location.hash = `ajustes/${v}` }} options={options} />
+      {sec === 'cuenta' && <>{me && <AccountCard me={me} onMe={onMe} />}<ThemeCard /><SupportCard /></>}
+      {sec === 'datos' && <><GarminCard onChange={onChange} demo={!!me?.is_demo} /><HistoryImportCard /><ImportCard />{'bluetooth' in navigator && <HelioCard />}</>}
+      {sec === 'entreno' && <><ProfileCard /><AutomationCard selfHost={selfHost} /><CoachCard admin={admin} /></>}
+      {sec === 'app' && <><NotificationsCard /><MobileCard data={net.data ?? null} selfHost={selfHost} /></>}
+      {sec === 'admin' && me && <UsersCard me={me} />}
       <p className="small muted">OpenRun · {t('only you can see your data')} · {fmtDate(new Date().toISOString().slice(0, 10), { year: 'numeric' })}</p>
     </div>
   )

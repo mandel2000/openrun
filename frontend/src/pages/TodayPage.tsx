@@ -108,7 +108,7 @@ function WeekStrip({ monday, byDate, sel, onSel }: { monday: string; byDate: Map
             aria-label={`${fmtDate(d, { weekday: 'long', day: 'numeric' })}: ${ws.map((w) => w.title).join(', ') || t('rest')}`}>
             <span className="dname">{dn}</span>
             <span className="dnum">{+d.slice(8)}</span>
-            <span className="dkm num">{runs.length ? `${Math.round(runs.reduce((a, w) => a + (w.distance_km || 0), 0))} km` : ws.length ? t('Gym') : ''}</span>
+            <span className="dkm num">{runs.length ? `${Math.round(runs.reduce((a, w) => a + (w.distance_km || 0), 0))} km` : ''}{!runs.length && ws.length > 0 && <Icon name="dumbbell" size={14} />}</span>
             <span className="bars">
               {ws.map((w) => <span key={w.id} className={w.extra ? 'extra' : ''} style={{ ['--zc' as string]: zoneVar(workoutLevel(w)) }} />)}
             </span>
@@ -231,7 +231,7 @@ export default function TodayPage({ plan, reload, go }: { plan: Plan | null | un
               </div>
             </div>
           )}
-          <div className="grid-2">
+          <div className="grid-2 today-grid">
             <div className="stack">
               <Hero w={heroW} date={selDay} next={nextW} onOpen={setPick} onPushed={reload} />
               {otherWs.map((w) => (
@@ -241,7 +241,7 @@ export default function TodayPage({ plan, reload, go }: { plan: Plan | null | un
                   <Icon name="chevronRight" size={16} />
                 </button>
               ))}
-              <div className="card">
+              <div className="card today-week">
                 <div className="card-head">
                   <span className="micro">{weekNow ? t('This week') : t('Week 1 of the plan')}</span>
                   {focusWeek && <span className="small muted num">{focusWeek.done_km} / {focusWeek.planned_km} km</span>}
