@@ -1,15 +1,18 @@
+import { dist, elev, imperial, U, UNIT_M } from '../units'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Area, AreaChart, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, fmtPace, fmtTime } from '../api'
 import { Banner, Icon, Skeleton } from '../ui'
 import { t } from '../i18n'
+import { smooth } from '../streams'
+import { EffortScale } from './Effort'
 
 const RouteMap = lazy(() => import('./RouteMap'))
 
 type Streams = Partial<Record<'t' | 'd' | 'hr' | 'speed' | 'gap' | 'ele' | 'cad' | 'power' | 'stride' | 'gct' | 'vo', (number | null)[]>>
 type Split = { km: number; distance_m: number; time_s: number; pace_s: number | null; hr: number | null; cad: number | null; gain_m: number }
 export type Detail = {
-  activity: { id: number; name?: string; date?: string; start_time?: string; distance_m?: number; duration_s?: number; avg_hr?: number; max_hr?: number; elevation_gain?: number; avg_cadence?: number }
+  activity: { id: number; name?: string; date?: string; start_time?: string; distance_m?: number; duration_s?: number; avg_hr?: number; max_hr?: number; elevation_gain?: number; avg_cadence?: number; feedback?: { rpe?: number | null } }
   has_streams: boolean; streams: Streams; coords: [number, number][]; splits: Split[]
   dynamics: { cadence: number | null; stride_cm: number | null; gct_ms: number | null; vertical_osc_cm: number | null; power_w: number | null }
 }
@@ -24,14 +27,6 @@ function tokens() {
 
 // start and finish within ~150 m: one marker
 const loop = (c: [number, number][]) => Math.hypot(c[0][0] - c[c.length - 1][0], (c[0][1] - c[c.length - 1][1]) * Math.cos(c[0][0] * Math.PI / 180)) < 0.00135
-
-// rolling mean to tame GPS pace noise
-function smooth(v: (number | null)[], w = 5) {
-  return v.map((_, i) => {
-    const win = v.slice(Math.max(0, i - w), i + w + 1).filter((x): x is number => x != null && x > 0)
-    return win.length ? win.reduce((a, b) => a + b, 0) / win.length : null
-  })
-}
 
 // total descent from the altitude stream, ignoring sub-metre GPS/baro jitter
 function descent(ele?: (number | null)[]) {
@@ -49,10 +44,10 @@ function Summary({ d }: { d: Detail }) {
   const pace = a.distance_m && a.duration_s ? a.duration_s / (a.distance_m / 1000) : null
   const down = d.streams.ele ? descent(d.streams.ele) : 0
   const cells: [string, React.ReactNode][] = [
-    [t('Distance'), a.distance_m ? <>{(a.distance_m / 1000).toFixed(2)} <small>km</small></> : '–'],
+    [t('Distance'), a.distance_m ? <>{dist(a.distance_m / 1000, 2).toFixed(2)} <small>{U.km}</small></> : '–'],
     [t('Time'), fmtTime(a.duration_s)],
-    [t('Avg pace'), pace ? <>{fmtPace(pace)} <small>/km</small></> : '–'],
-    [t('Elevation gain'), a.elevation_gain != null || down ? <>↑{Math.round(a.elevation_gain ?? 0)}{down ? <small> ↓{down}</small> : null} <small>m</small></> : '–'],
+    [t('Avg pace'), pace ? <>{fmtPace(pace)} <small>/{U.km}</small></> : '–'],
+    [t('Elevation gain'), a.elevation_gain != null || down ? <>↑{elev(Math.round(a.elevation_gain ?? 0))}{down ? <small> ↓{elev(down)}</small> : null} <small>{U.m}</small></> : '–'],
     [t('Avg HR'), a.avg_hr ? <>{Math.round(a.avg_hr)}{a.max_hr ? <small> / {Math.round(a.max_hr)} {t('max')}</small> : null}</> : '–'],
     [t('Cadence'), a.avg_cadence ? <>{Math.round(a.avg_cadence)} <small>{t('spm')}</small></> : '–'],
   ]
@@ -75,8 +70,8 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
     if (!d?.streams.d) return []
     const s = d.streams
     const sp = smooth(s.speed ?? [], 6)
-    return (s.d ?? []).map((dist, i) => ({
-      i, km: dist != null ? +(dist / 1000).toFixed(2) : null,
+    return (s.d ?? []).map((m, i) => ({
+      i, km: m != null ? +(m / UNIT_M).toFixed(2) : null,
       pace: sp[i] && sp[i]! > 1.2 ? Math.min(1000 / sp[i]!, 600) : null,
       hr: s.hr?.[i] || null, ele: s.ele?.[i] ?? null,
     })).filter((r) => r.km != null)
@@ -84,7 +79,7 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
 
   if (err) return <Banner tone="bad">{err}</Banner>
   if (!d) return <div className="stack"><Skeleton h={220} /><Skeleton h={120} /></div>
-  if (!d.has_streams) return <div className="stack"><Summary d={d} /><Banner tone="info">{t('This activity has no detailed data (imported from a file or without GPS).')}</Banner></div>
+  if (!d.has_streams) return <div className="stack"><Summary d={d} /><EffortScale activityId={activityId} value={d.activity.feedback?.rpe} /><Banner tone="info">{t('This activity has no detailed data (imported from a file or without GPS).')}</Banner></div>
 
   const n = Math.max(1, rows.length - 1)
   const coordIdx = hover != null && d.coords.length ? Math.round((hover / n) * (d.coords.length - 1)) : null
@@ -93,11 +88,12 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
   const paces = d.splits.map((x) => x.pace_s ?? 0).filter(Boolean)
   const best = paces.length ? Math.min(...paces) : 0
   const common = { syncId: `act-${activityId}`, margin: { top: 6, right: 8, left: 0, bottom: 0 }, onMouseMove: onMove, onMouseLeave: () => setHover(null) }
-  const xAxis = <XAxis dataKey="km" type="number" domain={[0, 'dataMax']} stroke={c.muted} fontSize={11} tickLine={false} axisLine={false} unit=" km" tickCount={6} />
+  const xAxis = <XAxis dataKey="km" type="number" domain={[0, 'dataMax']} stroke={c.muted} fontSize={11} tickLine={false} axisLine={false} unit={` ${U.km}`} tickCount={6} />
 
   return (
     <div className="stack">
       <Summary d={d} />
+      <EffortScale activityId={activityId} value={d.activity.feedback?.rpe} />
       {d.coords.length > 1 && (
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
           <Suspense fallback={<Skeleton h={240} />}>
@@ -109,12 +105,12 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
       )}
       {d.streams.ele && (
         <div>
-          <div className="micro">{t('Elevation profile')}{d.activity.elevation_gain ? ` · ↑${Math.round(d.activity.elevation_gain)} m` : ''}</div>
+          <div className="micro">{t('Elevation profile')}{d.activity.elevation_gain ? ` · ↑${elev(Math.round(d.activity.elevation_gain))} ${U.m}` : ''}</div>
           <ResponsiveContainer width="100%" height={90}>
             <AreaChart data={rows} {...common}>
               {xAxis}
               <YAxis stroke={c.muted} fontSize={11} tickLine={false} axisLine={false} width={44} domain={['dataMin - 5', 'dataMax + 5']} tickFormatter={(v) => `${Math.round(v)}`} />
-              <Tooltip contentStyle={tooltipStyle} formatter={(v) => [`${Math.round(Number(v))} m`, t('Elevation')]} labelFormatter={(l) => `km ${l}`} />
+              <Tooltip contentStyle={tooltipStyle} formatter={(v) => [`${elev(Math.round(Number(v)))} ${U.m}`, t('Elevation')]} labelFormatter={(l) => `${U.km} ${l}`} />
               <Area dataKey="ele" stroke={c.ele} fill={c.ele} fillOpacity={0.2} strokeWidth={1.5} isAnimationActive={false} />
             </AreaChart>
           </ResponsiveContainer>
@@ -126,7 +122,7 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
           <LineChart data={rows} {...common}>
             {xAxis}
             <YAxis stroke={c.muted} fontSize={11} tickLine={false} axisLine={false} width={44} reversed domain={['dataMin - 10', 'dataMax + 10']} tickFormatter={(v) => fmtPace(v)} />
-            <Tooltip contentStyle={tooltipStyle} formatter={(v) => [`${fmtPace(Number(v))}/km`, t('Pace')]} labelFormatter={(l) => `km ${l}`} />
+            <Tooltip contentStyle={tooltipStyle} formatter={(v) => [`${fmtPace(Number(v))}/${U.km}`, t('Pace')]} labelFormatter={(l) => `${U.km} ${l}`} />
             <Line dataKey="pace" stroke={c.accent} strokeWidth={2} dot={false} isAnimationActive={false} connectNulls />
           </LineChart>
         </ResponsiveContainer>
@@ -138,7 +134,7 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
             <LineChart data={rows} {...common}>
               {xAxis}
               <YAxis stroke={c.muted} fontSize={11} tickLine={false} axisLine={false} width={44} domain={['dataMin - 5', 'dataMax + 5']} />
-              <Tooltip contentStyle={tooltipStyle} formatter={(v) => [`${v} ${t('bpm')}`, t('HR')]} labelFormatter={(l) => `km ${l}`} />
+              <Tooltip contentStyle={tooltipStyle} formatter={(v) => [`${v} ${t('bpm')}`, t('HR')]} labelFormatter={(l) => `${U.km} ${l}`} />
               <Line dataKey="hr" stroke={c.hr} strokeWidth={2} dot={false} isAnimationActive={false} connectNulls />
             </LineChart>
           </ResponsiveContainer>
@@ -151,12 +147,12 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
             <tbody>
               {d.splits.map((x) => (
                 <tr key={x.km}>
-                  <td className="num">{x.distance_m < 950 ? `${(x.distance_m / 1000).toFixed(2)}` : x.km}</td>
+                  <td className="num">{x.distance_m < 0.95 * UNIT_M ? `${(x.distance_m / UNIT_M).toFixed(2)}` : x.km}</td>
                   <td className="n">{fmtPace(x.pace_s)}</td>
                   <td style={{ width: '35%' }}><div className="progress"><span style={{ width: `${x.pace_s && best ? Math.max(8, 100 - (x.pace_s - best) * 1.5) : 0}%` }} /></div></td>
                   <td className="n">{x.hr ?? ''}</td>
                   <td className="n hide-sm">{x.cad ?? ''}</td>
-                  <td className="n">{x.gain_m ? `+${x.gain_m}` : ''}</td>
+                  <td className="n">{x.gain_m ? `+${elev(x.gain_m)}` : ''}</td>
                 </tr>
               ))}
             </tbody>
@@ -166,7 +162,7 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
       {(dy.stride_cm || dy.gct_ms || dy.vertical_osc_cm || dy.power_w) && (<div>
         <div className="micro" style={{ marginBottom: 6 }}>{t('Running form')}</div>
       <div className="mini-stats">
-                {dy.stride_cm && <div><span className="micro">{t('Stride')}</span><b>{(dy.stride_cm / 100).toFixed(2)} <small>m</small></b></div>}
+                {dy.stride_cm && <div><span className="micro">{t('Stride')}</span><b>{(dy.stride_cm / (imperial ? 30.48 : 100)).toFixed(2)} <small>{U.m}</small></b></div>}
         {dy.gct_ms && <div><span className="micro">{t('Ground contact')}</span><b>{Math.round(dy.gct_ms)} <small>ms</small></b></div>}
         {dy.vertical_osc_cm && <div><span className="micro">{t('Vert. oscillation')}</span><b>{dy.vertical_osc_cm.toFixed(1)} <small>cm</small></b></div>}
         {dy.power_w && <div><span className="micro">{t('Power')}</span><b>{Math.round(dy.power_w)} <small>W</small></b></div>}

@@ -33,7 +33,7 @@ Every data table carries `user_id`. The current user lives in a context variable
 
 ### Daily routine
 
-At each user's sync time (06:30 by default): Garmin sync → post-run analysis → missed sessions → pace insights → weekly review (Mondays) → readiness adjustment → push changed workouts for the next 7 days → morning notification. Each step is logged and failures don't stop the others. Between 9:00 and 22:00 a lighter sync every ~2 h picks up new runs and notifies their analysis.
+At each user's sync time (06:30 by default): Garmin sync → post-run analysis → missed sessions → pace insights → weekly review (Mondays) → readiness adjustment → push changed workouts for the next 7 days → take undone sessions of past days off Garmin → morning notification. Each step is logged and failures don't stop the others. Between 9:00 and 22:00 a lighter sync every ~2 h picks up new runs and notifies their analysis.
 
 ### The coach never computes paces
 
@@ -41,7 +41,7 @@ The model chooses *what* to do (a 6×800 m session, move the long run…); the s
 
 ## Frontend (`frontend/src/`)
 
-React + TypeScript + Vite, no UI framework. `pages/` are the six tabs (Today, Plan, Races, Progress, Coach, Settings); `components/` the shared pieces; `api.ts` the typed API client; `i18n.ts` + `locales/` the translations (`t()`); `index.css` the design tokens (light and dark). Charts use Recharts, maps Leaflet. The service worker (`public/sw.js`) only handles push notifications.
+React + TypeScript + Vite, no UI framework. `pages/` are the six tabs (Today, Plan, Races, Progress, Coach, Settings); `components/` the shared pieces; `api.ts` the typed API client; `i18n.ts` + `locales/` the translations (`t()`); `index.css` the design tokens (light and dark). Charts use Recharts, maps Leaflet. Pages and charts are loaded on demand. The service worker (`public/sw.js`) handles push notifications and an offline copy: the network always goes first, and the saved page and data are only used without a connection.
 
 ## Tests
 

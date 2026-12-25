@@ -36,7 +36,7 @@ A February 2026 WSJ report cited by the5krunner described physiotherapists seein
 
 ### Volume per session (Daniels)
 - Threshold ≤ 10 % of weekly volume; I ≤ min(10 km, 8 %), 3–5 min repetitions with about equal recovery; R ≤ min(8 km, 5 %), full recovery.
-- Long run sized from the week, not from the runner's longest run: 25–34 % of weekly volume with 4–7 days (Daniels: 30 % under ~65 km/week, 25 % above, never over 150 min), 40 % with 3 days, up to 42 % at a marathon peak.
+- Long run sized from the week, not from the runner's longest run: 25–34 % of weekly volume with 4–7 days (Daniels: 30 % under ~65 km/week, 25 % above, never over 150 min), 40 % with 3 days, up to 42 % at a marathon peak. For a half on a low weekly volume the share grows through the plan (up to 46 % with 4 days, 48 % with 3) so the long run builds toward 16 km, always within the +10 % single-run limit: Higdon's novice half reaches 10 miles, and longer longest runs went with faster half-marathon times and not with more injuries in a cohort of 556 runners ([Fokkema et al. 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7496388/); an association, not proof).
 - Ceiling by goal and level (beginner / intermediate / advanced): 5K 10 / 13 / 16 km; 10K 12 / 16 / 19 km; half 18 / 21 / 24 km; marathon 30 / 32 / 35 km. A 10K does not need 20 km long runs: Higdon's intermediate 10K peaks at 8 miles (13 km), and most 10K plans use 8–14 miles or 1.5–2 h.
 - Long runs with faster running (surges, progressive) are ~10 % shorter, and once the ceiling is reached the distance alternates between the ceiling and ~10 % less. It drops with the week on recovery and taper weeks.
 - Easy days differ: shorter the day after a hard session (≤ 70 % of the long run) and the day before the long run (≤ 65 %), and every other week one becomes a medium-long run (Pfitzinger). What doesn't fit goes into longer warm-ups and cool-downs of the week's sessions.
@@ -56,7 +56,7 @@ A February 2026 WSJ report cited by the5krunner described physiotherapists seein
 
 ### Swapping a session
 - Any planned run can be swapped from its detail screen. The alternatives come from the same engine: first other formats of the same stimulus (a tempo for cruise intervals), then a related stimulus, then an easier option (easy run with strides, plain easy run).
-- Alternatives are sized like the original, so the week's load and the 80/20 split hold. The watch copy is replaced when the session was already on Garmin.
+- With medium effort, alternatives are sized like the original, so the week's load and the 80/20 split hold. The watch copy is replaced when the session was already on Garmin.
 
 ### Running days (1–7)
 - The athlete picks the weekdays and the long-run day. Quality days are spread as far apart as possible, never the day before the long run if it can be avoided; with 6–7 days the day after the long run is a recovery run.
@@ -64,9 +64,26 @@ A February 2026 WSJ report cited by the5krunner described physiotherapists seein
 - Optional weekly km ceiling: volume never goes above it; quality sessions are trimmed to fit (≤ ~25 % of the week each).
 
 ### Progression and load
-- ≤ +8 % per week with a recovery week (−25 %) every 4 weeks (every 3 for beginners and runners over 50). Nielsen et al. 2014 (injuries in novices with > 30 % increases over 2 weeks); Gabbett 2016 (ACWR 0.8–1.3).
+- Medium mode: ≤ +8 % per week with a recovery week (−25 %) at most every 4 weeks (every 3 for beginners and runners over 50). Recovery weeks close a phase when possible and stay out of the specific weeks before the taper. Nielsen et al. 2014 (injuries in novices with > 30 % increases over 2 weeks); Gabbett 2016 (ACWR 0.8–1.3).
 - ACWR is shown only as a soft guide: its predictive value is debated (Impellizzeri et al. 2020).
 - Banister TRIMP (1991); fitness/fatigue as 42- and 7-day exponentially weighted averages.
+
+### Effort modes
+The mode changes how much training there is, never the paces (those come from current fitness).
+
+| | Gentle | Medium | Demanding |
+|---|---|---|---|
+| First week vs current km | 90 % | 100 % | 100 % |
+| Weekly increase | ≤ 5 % | ≤ 8 % | ≤ 10 % |
+| Peak volume | −15 % | reference | +15 % |
+| Recovery week | every 3 (−25 %) | up to every 4 (−25 %) | up to every 4 (−20 %) |
+| Hard sessions besides the long run | 1 | 1–2 | 1–2 (two from 4 days if an easy or rest day fits between them) |
+| Hard work per session | −20 % | reference | +15 % |
+| Long run | relaxed, ceiling −10 % | reference | ceiling +10 % |
+
+- Limits kept in the three modes: +10 % single-run spike limit, weekly km ceiling, long-run time limit, at most 2 quality sessions, hard running sized to stay around 80/20, recovery weeks every 3 for beginners and over 50.
+- The percentages are coaching choices. Trials don't show one safe rate: a graded < 10 % build-up gave the same injury rate as a faster one in novices (Buist et al. 2008), and progressing volume or intensity made no difference in recreational runners (Ramskov et al. 2018, Run Clever). That is why "demanding" adds work gradually instead of adding a third hard day.
+- When swapping a session the same three modes offer it shorter, equal or longer (a longer run by 10 % at most).
 
 ### Periodisation and taper
 - Base (~40 %) → build (~35 %) → specific (~25 %) → taper. Issurin 2010.
@@ -106,6 +123,24 @@ A February 2026 WSJ report cited by the5krunner described physiotherapists seein
 - Following Daniels' break guidance: ≤ 5 days no VDOT change; 6–28 days up to −7 %; 29–56 days down to −14 %; longer, −15 % and a new plan is recommended.
 - Return: easy-only days first (after illness, about as many as days ill; after an injury, two more), then reduced volume (−20–40 %) for the rest of one or two weeks.
 - After fever or chest symptoms, no running until 24–48 h symptom-free (Eichner 1993; Nieman).
+
+### Perceived effort
+- After a run the athlete rates it 1–10 (session RPE, Foster et al. 2001, *J Strength Cond Res* 15:109–115). Without heart rate, RPE × minutes gives the session load, scaled to the same units (×0.4).
+- Expected ranges: easy 2–4, long 3–5, moderate 4–7, hard 6–9. When the last two rated sessions (one of them clearly), or three of the last four, go above their range, the app proposes four lighter days (−20 % volume, quality → easy). The ranges and counts are OpenRun's own thresholds, not taken from a study. The athlete decides, and paces do not change.
+- Quality sessions that were fast but felt 9–10 do not raise the paces.
+
+### Pain and return to running
+- Pain is rated 0–10 with the pain-monitoring model. In a randomised trial with 38 Achilles tendinopathy patients, running with tolerable pain gave the same improvement as resting (Silbernagel et al. 2007, *Am J Sports Med* 35:897–906). It covers one tendon only, so OpenRun is more careful: 1–2 → three days without speed or hills; 3–5 → a week of easy running at −30 %; above 5 or limping → no running.
+- Running comes back when walking hurts 2/10 or less, alternating running and walking with a day between runs: 10×(1′/1′), 8×(2′/1′), 5×(4′/1′), 3×(8′/1′), 25′ without stopping, then a week at −30 %. The first step depends on the days off (≤ 3 days: the last one; > 28: the first). Pain of 3–5 repeats the step two days later. Graded run–walk return follows Warden, Davis & Fredericson 2014 (*JOSPT* 44:749–765); the exact steps are OpenRun's.
+- Bone-prone areas (foot, shin, hip) and strong pain show the warning signs of a stress injury. This is general guidance, not a diagnosis.
+
+### Cross-training
+- A run can be done on the bike, elliptical, swimming or deep-water running: same minutes and structure, by effort instead of pace. Deep-water running keeps aerobic performance for up to 6 weeks in trained athletes (Reilly, Dowzer & Cable 2003, *J Sports Sci* 21:959–972). Other sports are less specific, so they replace single sessions, not the plan.
+- A plan can include easy cross-training on days without a run (30–60 min, like the week's easy runs, shorter on recovery weeks, none in the taper). It does not count as running km.
+
+### From one plan to the next
+- After a race the next plan starts with easy running only: 1 week after a 5K or 10K, 2 after a half, 3 after a marathon, with the first 1, 2, 3 and 7 days without running. Daniels gives about one easy day per 3 km raced before any hard session, which these weeks cover; the volumes (from 25–70 % of the usual week) are OpenRun's.
+- If the next race is far away, base weeks fill the time until its plan starts. The usual volume is the mean of the four biggest weeks of the last ten, because the taper is not representative.
 
 ### Post-run analysis and automatic paces
 - Garmin records one lap per executed workout step (`wktStepIndex` = step order − 1; repeats share an index), so each interval is compared with its pace range, ±2 % tolerance.

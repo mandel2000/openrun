@@ -4,14 +4,36 @@ All notable changes to OpenRun are documented here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+- intervals.icu (experimental): the next 7 days go to your calendar there, and from it to COROS, Suunto, Wahoo, Amazfit or Huawei watches. *Settings › Data*.
+- Miles, feet, pounds and °F: *Settings › App › Units* (per account; on by default for new accounts in the United States). Activity splits and race strategy go mile by mile, also on the watch, and the coach and notifications follow. Repeats keep their metres and kilometres, as on a track (#27).
+- Cross-training: swap any run for bike, elliptical, swimming or deep-water running (and back), add easy sessions on days without running when creating a plan, or use it while an injury keeps you from running. Rides and swims synced that day complete the session.
+- When a plan ends, OpenRun shows the result and prepares the next one from your current volume, with recovery weeks first after a race.
+- Perceived effort: rate each run 1–10 in Today or in the activity. If several sessions feel harder than expected, OpenRun proposes four lighter days; paces don't change.
+- Pain tracking: say what hurts and how much, and the plan lightens or stops running. Afterwards it brings running back step by step with run–walk sessions, and restores the plan when the pain is gone.
+- Offline copy: Today, Plan, Activities and Races open without a connection with the last data seen on that device. Changes still need a connection, and the copy is deleted when signing in or out.
+
+### Performance
+- The first download is less than half (263 → 116 KB compressed): pages and charts load when needed, and built files are cached for good.
+- Pages show the last data at once and refresh it in the background. The font is served by OpenRun instead of Google Fonts.
+
 ### Changed
+- Phone layout: Today shows the session, then how you are (with the check-in) and then the week, and the reasons behind the score are folded. Plan starts at the current week, with past weeks one tap away. Settings is split into Account, Data, Training, App and Admin. Activities are grouped by month with totals, 15 at a time.
 - **Activities** is now its own section (it was the last tab of Progress), with 3 or 12 months of history and totals for distance, time and elevation gain. Each row shows distance, time, pace, climb and heart rate.
 - Every activity opens with a summary: distance, time, average pace, elevation gain and loss, average/max HR and cadence. The elevation profile comes right after the map.
 - Plain language instead of jargon: intensity words instead of Z1–Z6, *Fitness / Fatigue / Freshness / Load vs usual* instead of CTL / ATL / TSB / ACWR (with a one-line explanation), *How you are today* with advice instead of raw HRV numbers, and the plan header shows the estimated goal time instead of VDOT.
 - Today: on rest days the next workout is shown; the week strip shows the km of each day; *Send to watch* is hidden for past or completed workouts.
 - Mobile: Activities takes the Coach slot in the bottom bar; the coach is one tap away in the top bar.
 
+### Changed
+- Backend dependencies are managed with uv (`backend/pyproject.toml` + `uv.lock`); `requirements.txt` is gone. `run.sh` still needs only Python and Node.
+- The PostgreSQL driver is included and CI runs the tests on SQLite and PostgreSQL.
+
 ### Fixed
+- Garmin: sessions of past days that were not done, and those left behind by earlier plans, are taken off Garmin Connect every morning; skipping a session removes it at once. Done sessions stay, and only workouts created by OpenRun are touched.
+- PostgreSQL: the first invited user could not register.
+- Half-marathon plans on a low weekly volume build the long run toward 16 km instead of stopping around 10 km, still within +10% per run.
+- A new plan replaces every pending session of the old one (also the changed ones), removes them from the Garmin calendar and keeps the tune-up races already added.
 - Today showed *Week 0/11* with no phase when there were workouts before the plan's first week.
 
 ## [0.2.0] - 2026-10-29

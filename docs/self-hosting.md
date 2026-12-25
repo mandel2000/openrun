@@ -152,7 +152,7 @@ Stop the app, replace `openrun.db` with the restored file (and delete `openrun.d
 
 **Upgrading**: `docker compose pull && docker compose up -d` (or `git pull` and restart `run.sh`). Database migrations run automatically on start, and the first start after a structural migration keeps a full copy of the old database next to it.
 
-**SQLite or Postgres?** SQLite in the volume is enough for a household or a group of friends: zero maintenance and no extra RAM. For more, set `OPENRUN_DATABASE_URL` (e.g. `postgresql+psycopg://…`) and add the `psycopg[binary]` driver to the image.
+**SQLite or Postgres?** SQLite in the volume is enough for a household or a group of friends: zero maintenance and no extra RAM. For more, set `OPENRUN_DATABASE_URL` (e.g. `postgresql+psycopg://…`); the driver is included. Use a UTF-8 database.
 
 ## Sharing the server with friends
 

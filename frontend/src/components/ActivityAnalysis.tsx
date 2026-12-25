@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react'
+import { dist, imperial, U } from '../units'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { api, fmtPace, VERDICT, ZONE_LABEL, zoneLevel, zoneVar, type Analysis, type LapRow } from '../api'
 import { Banner, Icon, Segmented, Sheet, Skeleton } from '../ui'
-import ActivityDetail from './ActivityDetail'
 import { t } from '../i18n'
+
+const ActivityDetail = lazy(() => import('./ActivityDetail'))
+const ShareImage = lazy(() => import('./ShareImage'))
 
 const LAP_TYPE: Record<string, string> = { WARMUP: t('Warm-up'), ACTIVE: t('Work'), REST: t('Recov.'), RECOVERY: t('Recov.'), COOLDOWN: t('Cool-down'), INTERVAL: t('Work') }
 
@@ -18,9 +21,9 @@ export function AnalysisSummary({ a }: { a: Analysis }) {
     <div className="stack" style={{ gap: 8 }}>
       <div className="row">
         {v && <span className={`chip ${v[1]}`}>{v[0]}</span>}
-        {a.on_target_pct != null && <span className="chip num">{a.on_target_pct}% series en rango</span>}
-        {a.avg_dev_pct != null && <span className="chip num">{a.avg_dev_pct > 0 ? '+' : ''}{a.avg_dev_pct}% vs objetivo</span>}
-        {a.work_hr && <span className="chip num"><Icon name="heart" size={13} />{a.work_hr} ppm en series</span>}
+        {a.on_target_pct != null && <span className="chip num">{t('{n}% of reps in range', { n: a.on_target_pct })}</span>}
+        {a.avg_dev_pct != null && <span className="chip num">{t('{n}% vs target', { n: (a.avg_dev_pct > 0 ? '+' : '') + a.avg_dev_pct })}</span>}
+        {a.work_hr && <span className="chip num"><Icon name="heart" size={13} />{t('{n} bpm in reps', { n: a.work_hr })}</span>}
       </div>
       {a.notes.map((n) => <div key={n} className="small text-2">{n}</div>)}
     </div>
@@ -40,7 +43,7 @@ export function LapsTable({ laps }: { laps: LapRow[] }) {
                 {l.zone && <span className="zbar" style={{ ['--zc' as string]: zoneVar(zoneLevel(l.zone)) }} title={ZONE_LABEL[l.zone]} />}
                 {LAP_TYPE[l.type] ?? l.type}
               </span></td>
-              <td className="n">{l.distance_m >= 1000 ? `${(l.distance_m / 1000).toFixed(2)} km` : `${Math.round(l.distance_m)} m`}</td>
+              <td className="n">{l.distance_m >= (imperial ? 1500 : 1000) ? `${dist(l.distance_m / 1000, 2).toFixed(2)} ${U.km}` : `${Math.round(l.distance_m)} m`}</td>
               <td className="n">{fmtPace(l.pace)}{l.target && <div className="small muted only-mobile">{fmtPace(l.target[0])}–{fmtPace(l.target[1])}</div>}</td>
               <td className="n muted hide-sm">{l.target ? `${fmtPace(l.target[0])}–${fmtPace(l.target[1])}` : ''}</td>
               <td className="n">{l.avg_hr ?? ''}</td>
@@ -56,10 +59,18 @@ export function LapsTable({ laps }: { laps: LapRow[] }) {
 export default function ActivityAnalysisSheet({ activityId, title, onClose, initial = 'route', laps = true }: { activityId: number; title: string; onClose: () => void; initial?: 'route' | 'plan'; laps?: boolean }) {
   // lap-by-lap comparison needs Garmin's laps; uploaded files get map and charts only
   const [view, setView] = useState<'route' | 'plan'>(laps ? initial : 'route')
+  const [share, setShare] = useState(false)
+  if (share)
+    return (
+      <Sheet title={t('Create image')} onClose={onClose} labelledBy="an-title">
+        <Suspense fallback={<Skeleton h={360} />}><ShareImage activityId={activityId} title={title} laps={laps} onBack={() => setShare(false)} /></Suspense>
+      </Sheet>
+    )
   return (
     <Sheet title={title} onClose={onClose} labelledBy="an-title">
+      <button className="btn btn-sm btn-block" style={{ marginBottom: 12 }} onClick={() => setShare(true)}><Icon name="share" size={16} />{t('Create image to share')}</button>
       {laps && <div style={{ marginBottom: 12 }}><Segmented label={t('View')} value={view} onChange={setView} options={[['route', t('Map and charts')], ['plan', t('Actual vs plan')]]} /></div>}
-      {view === 'route' ? <ActivityDetail activityId={activityId} /> : <PlanCompare activityId={activityId} />}
+      {view === 'route' ? <Suspense fallback={<Skeleton h={320} />}><ActivityDetail activityId={activityId} /></Suspense> : <PlanCompare activityId={activityId} />}
     </Sheet>
   )
 }

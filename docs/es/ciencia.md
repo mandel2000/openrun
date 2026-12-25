@@ -36,7 +36,7 @@ Nota: un reportaje del WSJ (febrero 2026) citado por the5krunner recogía fisiot
 
 ### Volumen por sesión (Daniels)
 - Umbral ≤ 10 % del volumen semanal; I ≤ min(10 km, 8 %), repeticiones de 3–5 min con recuperación ≈ igual; R ≤ min(8 km, 5 %), recuperación completa.
-- La tirada larga sale de la semana, no de la salida más larga del corredor: 25–34 % del volumen semanal con 4–7 días (Daniels: 30 % por debajo de ~65 km/semana, 25 % por encima, nunca más de 150 min), 40 % con 3 días, hasta 42 % en el pico de maratón.
+- La tirada larga sale de la semana, no de la salida más larga del corredor: 25–34 % del volumen semanal con 4–7 días (Daniels: 30 % por debajo de ~65 km/semana, 25 % por encima, nunca más de 150 min), 40 % con 3 días, hasta 42 % en el pico de maratón. En una media con poco volumen semanal esa parte crece a lo largo del plan (hasta 46 % con 4 días, 48 % con 3) para que la tirada se acerque a 16 km, siempre dentro del +10 % por sesión: el plan de iniciación de Higdon llega a 10 millas y, en una cohorte de 556 corredores, las tiradas más largas se asociaron a mejores tiempos en media y no a más lesiones ([Fokkema et al. 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7496388/); asociación, no prueba).
 - Tope por objetivo y nivel (principiante / intermedio / avanzado): 5K 10 / 13 / 16 km; 10K 12 / 16 / 19 km; media 18 / 21 / 24 km; maratón 30 / 32 / 35 km. Un 10K no necesita tiradas de 20 km: el plan intermedio de 10K de Higdon llega a 8 millas (13 km) y la mayoría de planes usan 8–14 millas o 1,5–2 h.
 - Las tiradas con ritmo (cambios, progresiva) son ~10 % más cortas y, al llegar al tope, la distancia alterna entre el tope y ~10 % menos. En semanas de descarga y afinamiento baja con la semana.
 - Los días suaves no son iguales: más cortos el día después de una sesión dura (≤ 70 % de la tirada) y la víspera de la tirada (≤ 65 %), y una semana sí y otra no uno pasa a ser un rodaje medio-largo (Pfitzinger). Lo que no cabe va a calentamientos y vueltas a la calma más largos.
@@ -64,8 +64,25 @@ Nota: un reportaje del WSJ (febrero 2026) citado por the5krunner recogía fisiot
 - Menos días → menos volumen sostenible (35 % del pico típico con 1 día, 55 % con 2, 70 % con 3, 85 % con 4) y más peso de la tirada larga. 1 día: la tirada larga lleva el estímulo (cambios, progresiva). 2–3 días: una sesión de calidad que alterna estímulos cada semana. Los planes de media o maratón con 1–2 días avisan de ello.
 - Límite opcional de km semanales: el volumen nunca lo supera; las sesiones de calidad se recortan para caber (≤ ~25 % de la semana cada una).
 
+### Modos de esfuerzo
+El modo cambia cuánto se entrena, nunca los ritmos (que salen de la forma actual).
+
+| | Suave | Medio | Exigente |
+|---|---|---|---|
+| Primera semana vs km actuales | 90 % | 100 % | 100 % |
+| Subida semanal | ≤ 5 % | ≤ 8 % | ≤ 10 % |
+| Volumen pico | −15 % | referencia | +15 % |
+| Semana de descarga | cada 3 (−25 %) | cada 4 como mucho (−25 %) | cada 4 como mucho (−20 %) |
+| Sesiones duras además de la tirada | 1 | 1–2 | 1–2 (dos desde 4 días si cabe un día suave o de descanso entre ellas) |
+| Trabajo duro por sesión | −20 % | referencia | +15 % |
+| Tirada larga | relajada, techo −10 % | referencia | techo +10 % |
+
+- Límites que se mantienen en los tres: +10 % sobre la carrera más larga reciente, tope de km semanal, límite de tiempo de la tirada, máximo 2 sesiones de calidad, parte dura ajustada para rondar el 80/20 y descarga cada 3 semanas en principiantes y > 50 años.
+- Los porcentajes son decisiones de entrenador. Los ensayos no dan un ritmo de subida seguro único: subir < 10 % dio las mismas lesiones que subir más rápido en noveles (Buist et al. 2008), y progresar en volumen o en intensidad no cambió el riesgo en populares (Ramskov et al. 2018, Run Clever). Por eso "exigente" añade trabajo poco a poco y no un tercer día duro.
+- Al cambiar una sesión, los mismos tres modos la ofrecen más corta, igual o más larga (una tirada, como mucho un 10 %).
+
 ### Progresión y carga
-- ≤ +8 %/semana con semana de descarga (−25 %) cada 4 semanas (cada 3 en principiantes y > 50 años). Nielsen et al. 2014 (lesión en noveles con incrementos > 30 %/2 sem); Gabbett 2016 (ACWR 0,8–1,3).
+- Modo medio: ≤ +8 %/semana con semana de descarga (−25 %) cada 4 semanas como mucho (cada 3 en principiantes y > 50 años). La descarga cierra una fase cuando se puede y no cae en las semanas específicas previas al afinamiento. Nielsen et al. 2014 (lesión en noveles con incrementos > 30 %/2 sem); Gabbett 2016 (ACWR 0,8–1,3).
 - El ACWR se muestra solo como guía orientativa: su valor predictivo está discutido (Impellizzeri et al. 2020).
 - TRIMP de Banister (1991); fitness/fatiga como EWMA de 42/7 días.
 
@@ -138,6 +155,12 @@ Nota: un reportaje del WSJ (febrero 2026) citado por the5krunner recogía fisiot
 - **Sesión clave perdida** (calidad o tirada larga): se propone en el primer día de los 4 siguientes (3 en tiradas largas, y como mucho 6 días después de la perdida) con rodaje suave o libre y sin día duro antes ni después; sustituye a ese rodaje. Si no hay hueco, se deja pasar: una sesión perdida no cuesta nada medible y juntar dos días duros sí (principio duro/suave; Seiler 2010).
 - Una carrera hecha uno o dos días tarde, en un día sin nada planificado, cuenta para la sesión perdida.
 - **Vuelta tras un parón**: menos de una semana apenas desentrena; 2–4 semanas cuestan ~4–7 % de VO₂máx; más de 8 semanas, mucho más (Mujika & Padilla 2000; Coyle 1984). Siguiendo a Daniels: ≤ 5 días sin cambio de VDOT; 6–28 días hasta −7 %; 29–56 días hasta −14 %; más, −15 % y conviene un plan nuevo. Primero días solo suaves (tras enfermedad, tantos como días enfermo; tras lesión, dos más) y luego volumen reducido (−20–40 %) el resto de una o dos semanas. Con fiebre o síntomas en el pecho, nada de correr hasta 24–48 h sin síntomas (Eichner 1993; Nieman).
+
+- **Esfuerzo percibido**: tras correr se valora de 1 a 10 (RPE de la sesión, Foster et al. 2001, *J Strength Cond Res* 15:109–115). Sin pulso, RPE × minutos da la carga (×0,4). Rangos esperados: suave 2–4, larga 3–5, moderada 4–7, intensa 6–9. Si las dos últimas sesiones valoradas, o tres de las cuatro últimas, pasan de su rango, se proponen cuatro días más suaves (−20 % de volumen, calidad → suave). Los rangos y el número de sesiones son umbrales propios, no salen de un estudio. Decide el atleta y los ritmos no cambian.
+- **Dolor y vuelta a correr**: escala 0–10 con el modelo de control del dolor. En un ensayo con 38 pacientes con tendinopatía de Aquiles, correr con dolor tolerable mejoró igual que el reposo (Silbernagel et al. 2007, *Am J Sports Med* 35:897–906). Como es un solo tendón, aquí se es más prudente: 1–2 → tres días sin velocidad ni cuestas; 3–5 → una semana suave a −30 %; más de 5 o cojera → sin correr. Se vuelve cuando al andar duele 2/10 o menos, alternando correr y andar con un día entre medias: 10×(1′/1′), 8×(2′/1′), 5×(4′/1′), 3×(8′/1′), 25′ seguidos y una semana a −30 %. El paso inicial depende de los días parado; con dolor 3–5 se repite dos días después. La vuelta gradual sigue a Warden, Davis y Fredericson 2014 (*JOSPT* 44:749–765); los pasos exactos son propios. Es orientación general, no un diagnóstico.
+
+- **Entrenamiento cruzado**: una carrera se puede hacer en bici, elíptica, nadando o corriendo en agua profunda, con los mismos minutos y estructura, por esfuerzo en vez de por ritmo. Correr en agua profunda mantiene el rendimiento aeróbico hasta 6 semanas en deportistas entrenados (Reilly, Dowzer y Cable 2003, *J Sports Sci* 21:959–972). El plan puede incluir sesiones suaves (30–60 min) en días sin correr; no cuentan como km y desaparecen en el afinamiento.
+- **De un plan al siguiente**: tras una carrera, primero solo rodaje suave: 1 semana tras 5K o 10K, 2 tras media y 3 tras maratón, con 1, 2, 3 y 7 días iniciales sin correr. Daniels pide más o menos un día suave por cada 3 km de carrera; los volúmenes (25–70 % de la semana habitual) son propios. Si la siguiente carrera queda lejos, se rellena con semanas de base.
 
 ## 9. Fuerza y movilidad
 

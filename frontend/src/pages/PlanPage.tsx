@@ -1,7 +1,8 @@
+import { dist, imperial, paceText, toKm, U } from '../units'
 import { useCallback, useEffect, useState } from 'react'
-import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { addDays, api, DAY_NAMES, daysBetween, DIST_LABEL, fmtDate, iso, PHASE_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type PaceRange, type Plan, type PlanWeek, type Race, type Workout } from '../api'
+import { addDays, api, CROSS_LABEL, isCross, type CrossSport, DAY_NAMES, daysBetween, DIST_LABEL, EFFORT_LABEL, EFFORTS, fmtDate, iso, PHASE_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type Effort, type PaceRange, type Plan, type PlanWeek, type Race, type Workout } from '../api'
 import WorkoutDetail from '../components/WorkoutDetail'
+import NextPlanCard from '../components/NextPlan'
 import { DragGhost, useWorkoutDrag } from '../components/dnd'
 import { Banner, Icon, Sheet, Skeleton } from '../ui'
 import { t } from '../i18n'
@@ -41,21 +42,33 @@ const clock = (v: string) => {
 export function planPrefs(plan?: Plan | null): Record<string, unknown> | undefined {
   if (!plan) return undefined
   const base = {
-    goal: plan.goal, ...(plan.level ? { level: plan.level } : {}), goal_time: plan.goal_time ?? '',
+    goal: plan.goal, ...(plan.level ? { level: plan.level } : {}), ...(plan.effort ? { effort: plan.effort } : {}), goal_time: plan.goal_time ?? '',
     race_date: plan.race_date && plan.race_date > iso(new Date()) ? plan.race_date : '',  // a past race is not a target any more
   }
   if (!plan.run_days) return base
   return {
     ...base, run_days: plan.run_days, long_run_day: plan.long_run_day ?? 6, max_weekly_km: plan.max_weekly_km ?? '',
     include_strength: !!plan.strength_days?.length, strength_days: plan.strength_days ?? [], hills: plan.hills ?? true,
+    cross_days: plan.cross_days ?? [], cross_sport: plan.cross_sport ?? 'bike',
   }
 }
 
-export function PlanForm({ onCreated, onCancel, initial }: { onCreated: () => void; onCancel?: () => void; initial?: Record<string, unknown> }) {
+const RECOVERY: Record<string, string> = { '5k': t('1 week'), '10k': t('1 week'), half: t('2 weeks'), marathon: t('3 weeks') }
+
+const EFFORT_HELP: Record<Effort, string> = {
+  easy: t('One hard session a week, shorter, with a slow build-up and a recovery week every 3. To enjoy it or come back.'),
+  medium: t('The usual balance between progress and recovery.'),
+  demanding: t('More km and more reps, with up to two hard sessions a week from 4 running days. If you recover well.'),
+}
+
+export function PlanForm({ onCreated, onCancel, initial, bare }: { onCreated: () => void; onCancel?: () => void; bare?: boolean; initial?: Record<string, unknown> }) {
   const [f, setF] = useState(() => ({
-    goal: 'half', race_date: '', weeks: '', run_days: DEFAULT_RUN_DAYS, long_run_day: 6, current_weekly_km: '25' as number | string,
-    longest_recent_run_km: '12' as number | string, level: 'intermediate', recent_race_distance: '10k', recent_race_time: '', goal_time: '',
-    max_weekly_km: '' as number | string, hills: true, include_strength: false, strength_days: [] as number[], ...initial,
+    goal: 'half', race_date: '', weeks: '', run_days: DEFAULT_RUN_DAYS, long_run_day: 6, current_weekly_km: (imperial ? '15' : '25') as number | string,
+    longest_recent_run_km: (imperial ? '7' : '12') as number | string, level: 'intermediate', effort: 'medium' as Effort, recent_race_distance: '10k', recent_race_time: '', goal_time: '',
+    max_weekly_km: '' as number | string, hills: true, include_strength: false, strength_days: [] as number[], cross_days: [] as number[], cross_sport: 'bike' as CrossSport,
+    recovery_from: '', start_date: '', ...initial,
+    // typed and shown in the user's unit, sent in km
+    ...Object.fromEntries((['current_weekly_km', 'longest_recent_run_km', 'max_weekly_km'] as const).filter((k) => initial?.[k]).map((k) => [k, dist(+(initial![k] as number), k === 'max_weekly_km' ? 0 : 1)])),
   }))
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -63,6 +76,8 @@ export function PlanForm({ onCreated, onCancel, initial }: { onCreated: () => vo
   const runDays = f.run_days as number[]
   const longDay = runDays.includes(f.long_run_day as number) ? f.long_run_day as number : runDays[runDays.length - 1]
   const strengthDays = f.strength_days as number[]
+  const crossDays = (f.cross_days as number[]).filter((d) => !runDays.includes(d))
+  const raced = initial?.recovery_from as string | undefined
   const beforeKey = f.include_strength && strengthDays.some((d) => (d + 1) % 7 === longDay)
 
   const submit = async (e: React.FormEvent) => {
@@ -74,8 +89,9 @@ export function PlanForm({ onCreated, onCancel, initial }: { onCreated: () => vo
     setBusy(true)
     setErr(null)
     const body: Record<string, unknown> = { ...f, long_run_day: longDay, weeks: f.race_date ? undefined : num(f.weeks),
-      max_weekly_km: num(f.max_weekly_km) || undefined, current_weekly_km: km, longest_recent_run_km: longest }
-    for (const k of ['race_date', 'recent_race_time', 'goal_time']) if (!body[k]) delete body[k]
+      max_weekly_km: num(f.max_weekly_km) ? toKm(num(f.max_weekly_km)!) : undefined, current_weekly_km: toKm(km), longest_recent_run_km: toKm(longest) }
+    if (crossDays.length) body.cross_days = crossDays; else { delete body.cross_days; delete body.cross_sport }
+    for (const k of ['race_date', 'recent_race_time', 'goal_time', 'recovery_from', 'start_date']) if (!body[k]) delete body[k]
     if (!f.recent_race_time) delete body.recent_race_distance
     if (f.goal === 'base') delete body.goal_time
     if (!f.include_strength || !strengthDays.length) delete body.strength_days
@@ -90,9 +106,15 @@ export function PlanForm({ onCreated, onCancel, initial }: { onCreated: () => vo
   }
 
   return (
-    <form className="card" onSubmit={submit}>
-      <div className="card-head"><h2>{t('New plan')}</h2>{onCancel && <button type="button" className="btn btn-ghost" onClick={onCancel}>{t('Cancel')}</button>}</div>
+    <form className={bare ? '' : 'card'} onSubmit={submit}>
+      {!bare && <div className="card-head"><h2>{t('New plan')}</h2>{onCancel && <button type="button" className="btn btn-ghost" onClick={onCancel}>{t('Cancel')}</button>}</div>}
       <p className="muted small">{t('Periodisation base → build → peak → taper, ~80/20 intensity, VDOT paces (Daniels) and ≤10%/week progression with recovery weeks.')}</p>
+      {raced && (
+        <label className="row recover" style={{ gap: 10, flexWrap: 'nowrap', alignItems: 'flex-start' }}>
+          <input type="checkbox" checked={!!f.recovery_from} onChange={(e) => set('recovery_from', e.target.checked ? raced : '')} />
+          <span><b>{t('Start with recovery weeks')}</b><span className="small text-2" style={{ display: 'block' }}>{t('Easy running only after your {race}: {n}. The training weeks come after.', { race: DIST_LABEL[raced] ?? raced, n: RECOVERY[raced] })}</span></span>
+        </label>
+      )}
       <div className="form-grid">
         <label className="field">{t('Goal')}
           <select value={f.goal} onChange={(e) => set('goal', e.target.value)}>{GOALS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
@@ -138,6 +160,17 @@ export function PlanForm({ onCreated, onCancel, initial }: { onCreated: () => vo
             <option value="beginner">{t('Beginner')}</option><option value="intermediate">{t('Intermediate')}</option><option value="advanced">{t('Advanced')}</option>
           </select>
         </label>
+        <div className="field" style={{ gridColumn: '1 / -1' }}>
+          <span id="pf-effort">{t('Effort')}</span>
+          <div className="choice-grid" role="group" aria-labelledby="pf-effort">
+            {EFFORTS.map(([v, l]) => (
+              <button key={v} type="button" className={`choice${f.effort === v ? ' on' : ''}`} aria-pressed={f.effort === v} onClick={() => set('effort', v)}>
+                <b>{l}</b><span className="small text-2">{EFFORT_HELP[v]}</span>
+              </button>
+            ))}
+          </div>
+          <span className="small muted">{t('The mode changes how much you train, not your paces.')}</span>
+        </div>
         <label className="field">{t('Hills nearby?')}
           <select value={f.hills ? '1' : '0'} onChange={(e) => set('hills', e.target.value === '1')}>
             <option value="1">{t('Yes')}</option><option value="0">{t('No (swap hill sessions for fartlek)')}</option>
@@ -163,6 +196,15 @@ export function PlanForm({ onCreated, onCancel, initial }: { onCreated: () => vo
               </span>
               {beforeKey && <span className="small" style={{ color: 'var(--warn)' }}>{t('One strength day is the day before your long run: that session will be lighter.')}</span>}
             </>
+          )}
+        </div>
+        <div className="field" style={{ gridColumn: '1 / -1' }}>
+          <span>{t('Cross-training (optional)')} <span className="muted">· {t('easy, on days without running')}</span></span>
+          <DayPicker value={crossDays} onChange={(v) => set('cross_days', v.filter((d) => !runDays.includes(d)))} max={4} label={t('Cross-training days')} />
+          {crossDays.length > 0 && (
+            <select aria-label={t('Cross-training sport')} value={f.cross_sport as string} onChange={(e) => set('cross_sport', e.target.value)}>
+              {Object.entries(CROSS_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </select>
           )}
         </div>
       </div>
@@ -213,45 +255,32 @@ function PhaseTimeline({ plan, races }: { plan: Plan; races: Race[] }) {
   )
 }
 
-function useTokens() {
-  const read = () => {
-    const cs = getComputedStyle(document.documentElement)
-    const g = (k: string) => cs.getPropertyValue(k).trim()
-    return { accent: g('--accent'), track: g('--surface-3'), muted: g('--muted'), border: g('--border') }
-  }
-  const [t, setT] = useState(read)
-  useEffect(() => {
-    const mq = window.matchMedia('(prefers-color-scheme: dark)')
-    const on = () => setT(read())
-    mq.addEventListener('change', on)
-    const mo = new MutationObserver(on)
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
-    return () => { mq.removeEventListener('change', on); mo.disconnect() }
-  }, [])
-  return t
-}
-
+/** Weekly km, planned (grey) and done (accent). Plain HTML: tapping a bar opens that week. */
 function VolumeChart({ plan, onPick }: { plan: Plan; onPick: (i: number) => void }) {
-  const c = useTokens()
-  const data = plan.weeks.map((w) => ({ name: `${t('W')}${w.index}`, index: w.index, plan: w.planned_km, done: w.done_km, low: w.low_intensity_pct }))
+  const weeks = plan.weeks.map((w) => ({ ...w, planned: dist(w.planned_km), done: dist(w.done_km) }))
+  const top = Math.max(10, ...weeks.map((w) => Math.max(w.planned, w.done)))
+  const step = [5, 10, 15, 20, 25, 30, 40, 50].find((x) => top / x <= 3) ?? 60
+  const max = Math.ceil(top / step) * step
+  const ticks = Array.from({ length: max / step + 1 }, (_, i) => i * step)
+  const every = Math.ceil(plan.weeks.length / 9)
   return (
-    <ResponsiveContainer width="100%" height={150}>
-      <BarChart data={data} margin={{ top: 8, right: 4, left: -12, bottom: 0 }} barGap={-14}
-        onClick={(e) => {
-          // Recharts 3 reports the bar's index (activeTooltipIndex); 2.x passed the payload
-          const ev = e as { activeTooltipIndex?: number | string | null; activePayload?: { payload: { index: number } }[] } | null
-          const i = ev?.activePayload?.[0]?.payload.index ?? (ev?.activeTooltipIndex != null ? data[+ev.activeTooltipIndex]?.index : undefined)
-          if (i) onPick(i)
-        }}>
-        <XAxis dataKey="name" stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} />
-        <YAxis stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} width={40} unit=" km" />
-        <Tooltip cursor={{ fill: c.border, opacity: 0.4 }} contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, color: 'var(--text)' }}
-          formatter={(v, n) => [`${v} km`, n === 'plan' ? t('Planned') : t('Done')]}
-          labelFormatter={(l, p) => `${l} · ${t('{pct}% low intensity', { pct: p?.[0]?.payload?.low ?? '' })}`} />
-        <Bar dataKey="plan" fill={c.track} radius={[4, 4, 0, 0]} barSize={14} />
-        <Bar dataKey="done" fill={c.accent} radius={[4, 4, 0, 0]} barSize={14} />
-      </BarChart>
-    </ResponsiveContainer>
+    <div className="vol">
+      <div className="vol-axis num" aria-hidden>{ticks.map((x) => <span key={x} style={{ bottom: `${(x / max) * 100}%` }}>{x} {U.km}</span>)}</div>
+      <div className="vol-bars">
+        {weeks.map((w, i) => {
+          const label = `${t('W')}${w.index}: ${t('Planned')} ${w.planned} ${U.km}, ${t('Done')} ${w.done} ${U.km} · ${t('{pct}% low intensity', { pct: w.low_intensity_pct })}`
+          return (
+            <button key={w.index} type="button" className="vol-week" aria-label={label} title={label} onClick={() => onPick(w.index)}>
+              <span className="vol-col">
+                <i style={{ height: `${(w.planned / max) * 100}%` }} />
+                <i className="done" style={{ height: `${(w.done / max) * 100}%` }} />
+              </span>
+              <span className="vol-x num">{i % every === 0 ? `${t('W')}${w.index}` : ''}</span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
   )
 }
 
@@ -270,7 +299,7 @@ function WChip({ w, onPick, dnd }: { w: Workout; onPick: (w: Workout) => void; d
       onClick={() => { if (!dnd.suppressClick.current) onPick(w) }}>
       <span className="t">{w.race_id ? '🏁 ' : ''}{w.title.replace(/^🏁\s*/, '')}</span>
       <span className="m row" style={{ gap: 6 }}>
-        {w.sport === 'running' ? `${w.distance_km} km` : t('Strength')}
+        {w.sport === 'running' ? `${dist(w.distance_km)} ${U.km}` : isCross(w.sport) ? `${Math.round(w.duration_min)}′` : t('Strength')}
         {w.garmin_workout_id && <Icon name="watch" size={13} label={t('On Garmin')} />}
         {w.extra && <span>· {t('optional')}</span>}
         {w.status === 'modified' && <span>· {t('adjusted')}</span>}
@@ -293,12 +322,12 @@ function WeekRow({ w, open, current, toggle, onPick, onAdd, dnd }: {
       <button className={`weekhead ${current ? 'current' : ''}`} aria-expanded={open} aria-controls={`${id}-body`} onClick={toggle}>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontWeight: 700 }}>
-            {t('W')}{w.index} · {PHASE_LABEL[w.phase] ?? w.phase}{w.is_recovery ? ` · ${t('recovery week')}` : ''}
+            {t('W')}{w.index} · {PHASE_LABEL[w.phase] ?? w.phase}{w.is_recovery && w.phase !== 'recovery' ? ` · ${t('recovery week')}` : ''}
             <span className="muted" style={{ fontWeight: 500 }}> · {fmtDate(w.start, { day: 'numeric', month: 'short' })}–{fmtDate(w.end, { day: 'numeric', month: 'short' })}</span>
           </div>
           <div className="row small muted" style={{ marginTop: 6, flexWrap: 'nowrap' }}>
             <div className="progress grow" style={{ maxWidth: 220 }}><span style={{ width: `${pct}%` }} /></div>
-            <span className="num">{w.done_km}/{w.planned_km} km</span>
+            <span className="num">{dist(w.done_km)}/{dist(w.planned_km)} {U.km}</span>
             <span className="num" style={{ whiteSpace: 'nowrap' }}>· {t('{pct}% easy', { pct: w.low_intensity_pct })}</span>
           </div>
         </div>
@@ -351,7 +380,7 @@ function AddRunSheet({ week, date, onClose, onDone }: { week: PlanWeek; date?: s
             </select>
           </label>
           <label className="field">{t('Km (empty = automatic)')}
-            <input type="number" min={2} max={25} step={0.5} inputMode="decimal" value={km} onChange={(e) => setKm(e.target.value)} placeholder="auto" />
+            <input type="number" min={imperial ? 1 : 2} max={imperial ? 15 : 25} step={0.5} inputMode="decimal" value={km} onChange={(e) => setKm(e.target.value)} placeholder="auto" />
           </label>
         </div>
       )}
@@ -361,8 +390,8 @@ function AddRunSheet({ week, date, onClose, onDone }: { week: PlanWeek; date?: s
         <button className="btn btn-primary" disabled={busy || !d} onClick={async () => {
           setBusy(true)
           try {
-            const r = await api.post<{ title: string; week_km: number; warnings: string[] }>('/api/workouts/extra', { date: d, km: km ? +km : undefined })
-            onDone([t('{title} added · week {km} km', { title: r.title, km: r.week_km }), ...r.warnings].join(' · '), r.warnings.length > 0)
+            const r = await api.post<{ title: string; week_km: number; warnings: string[] }>('/api/workouts/extra', { date: d, km: km ? toKm(+km) : undefined })
+            onDone([t('{title} added · week {km} km', { title: r.title, km: dist(r.week_km) }), ...r.warnings].join(' · '), r.warnings.length > 0)
           } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
         }}><Icon name="plus" />{t('Add')}</button>
       </div>
@@ -380,6 +409,7 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
   const today = iso(new Date())
   const current = plan?.weeks.find((w) => w.start <= today && today <= w.end)?.index ?? plan?.weeks.find((w) => w.start > today)?.index ?? 1
   const [openW, setOpenW] = useState<Set<number>>(() => new Set([current]))
+  const [showPast, setShowPast] = useState(false)
   const [toast, setToast] = useState<{ tone: 'ok' | 'bad' | 'info'; text: string } | null>(null)
   const onDrop = useCallback(async (w: Workout, date: string) => {
     setToast({ tone: 'info', text: t('Moving “{title}”…', { title: w.title }) })
@@ -404,6 +434,7 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
   if (plan === undefined) return <div className="stack"><Skeleton h={120} /><Skeleton h={160} /><Skeleton h={64} /><Skeleton h={64} /></div>
   if (!plan || creating) return <PlanForm initial={planPrefs(plan)} onCreated={() => { setCreating(false); reload() }} onCancel={plan ? () => setCreating(false) : undefined} />
 
+  const past = plan.weeks.filter((w) => w.end < today && w.index < current)
   const firstUpcoming = plan.weeks.find((w) => w.end >= today)
   const pushWeek = async (week: PlanWeek) => {
     setBusy(true)
@@ -419,6 +450,7 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
     } finally { setBusy(false) }
   }
   const scrollTo = (i: number) => {
+    if (past.some((w) => w.index === i)) setShowPast(true)
     setOpenW((s) => new Set(s).add(i))
     setTimeout(() => document.getElementById(`week-${i}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
   }
@@ -426,19 +458,21 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
 
   return (
     <div className="stack">
+      <NextPlanCard onCreated={reload} />
       <div className="card">
         <div className="row spread">
           <div style={{ minWidth: 0 }}>
             <h2>{plan.name}</h2>
             <div className="row small muted" style={{ marginTop: 6 }}>
               <span className="chip">{Object.fromEntries(GOALS)[plan.goal] ?? plan.goal}</span>
+              {plan.effort && <span className="chip">{t('Effort')}: {EFFORT_LABEL[plan.effort].toLowerCase()}</span>}
               <span>{fmtDate(plan.start_date, { day: 'numeric', month: 'short' })} → {plan.race_date ? fmtDate(plan.race_date, { day: 'numeric', month: 'short' }) : fmtDate(plan.weeks[plan.weeks.length - 1].end, { day: 'numeric', month: 'short' })}</span>
               {plan.predictions_start?.[plan.goal] && plan.predictions_end?.[plan.goal]
                 ? <span className="num" title={`VDOT ${plan.vdot_start}${plan.vdot_goal ? ` → ${plan.vdot_goal}` : ''}`}>{t('Estimated time')} {plan.predictions_start[plan.goal].time} → <b>{plan.predictions_end[plan.goal].time}</b></span>
                 : <span className="num">{t('Starting VDOT')} {plan.vdot_start}{plan.vdot_goal ? ` → ${plan.vdot_goal}` : ''}</span>}
             </div>
           </div>
-          <div className="row">
+          <div className="row plan-actions">
             {firstUpcoming && <button className="btn btn-primary" disabled={busy} onClick={() => pushWeek(firstUpcoming)}><Icon name="watch" />{firstUpcoming.index >= 1 ? t('Send week {n} to watch', { n: firstUpcoming.index }) : t('Send this week to watch')}</button>}
             <button className="btn" onClick={() => setCreating(true)}>{t('New plan')}</button>
           </div>
@@ -452,7 +486,7 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
           <div className="table-wrap"><table style={{ marginTop: 8 }}>
             <tbody>
               {paces.map(([k, p]) => (
-                <tr key={k}><td><span className="row"><span className="zbar" style={{ ['--zc' as string]: zoneVar(zoneLevel(k)) }} />{ZONE_LABEL[k] ?? k}</span></td><td className="n">{p.slow_fmt}–{p.fast_fmt} /km</td></tr>
+                <tr key={k}><td><span className="row"><span className="zbar" style={{ ['--zc' as string]: zoneVar(zoneLevel(k)) }} />{ZONE_LABEL[k] ?? k}</span></td><td className="n">{paceText(p.slow_fmt)}–{paceText(p.fast_fmt)} /{U.km}</td></tr>
               ))}
               {Object.entries(plan.predictions_start).map(([k, p]) => (
                 <tr key={k}><td>{t('Prediction')} {DIST_LABEL[k] ?? k}</td><td className="n">{p.time} → {plan.predictions_end[k]?.time}</td></tr>
@@ -462,7 +496,12 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
         </details>
       </div>
       <div>
-        {plan.weeks.map((w) => (
+        {past.length > 0 && (
+          <button className="btn btn-ghost btn-sm past-weeks" aria-expanded={showPast} onClick={() => setShowPast(!showPast)}>
+            <Icon name="chevronDown" size={16} />{showPast ? t('Hide past weeks') : t('Show past weeks ({n})', { n: past.length })}
+          </button>
+        )}
+        {plan.weeks.filter((w) => showPast || !past.includes(w)).map((w) => (
           <WeekRow key={w.index} w={w} current={w.index === current} open={openW.has(w.index)} onPick={setPick} onAdd={(week, date) => setAdd({ week, date })} dnd={dnd}
             toggle={() => setOpenW((s) => { const n = new Set(s); if (n.has(w.index)) n.delete(w.index); else n.add(w.index); return n })} />
         ))}

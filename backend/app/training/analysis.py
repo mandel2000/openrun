@@ -1,8 +1,9 @@
 """Post-workout analysis: real laps vs the planned workout, and automatic pace insights.
 
-Garmin records one lap per executed workout step (`wktStepIndex` = stepOrder - 1 of the uploaded
-workout, repeats share the child's index), so each lap maps back to the planned step and its
-pace range.
+Garmin records one lap per executed workout step. `wktStepIndex` follows the FIT file on the watch,
+where a repeat comes after its children (warm-up 0, rep 1, recovery 2, repeat 3, cool-down 4) and
+every repetition shares the child's index, so each lap maps back to the planned step and its pace
+range.
 
 Session verdict (quality sessions only, i.e. steps at marathon pace or faster):
 - too_easy: work reps on average >= 2 % faster than the fast end of the range, without HR above
@@ -24,21 +25,21 @@ from ..i18n import _
 QUALITY_ZONES = {"marathon", "half", "threshold", "ten_k", "five_k", "interval", "repetition"}
 HR_CHECKED = {"marathon", "half", "threshold"}  # HR lags too much in short I/R reps to judge
 EASY_ZONES = {"recovery", "easy", "long"}
+VERSION = 2  # bump when stored analyses must be computed again (2: repeats numbered after their children)
 
 
 def step_index_map(steps: list[dict]) -> dict[int, dict]:
-    """stepOrder-1 -> step, in the same pre-order numbering used when uploading to Garmin."""
+    """wktStepIndex -> step. Unlike the uploaded stepOrder, a repeat is numbered after its children."""
     out: dict[int, dict] = {}
     counter = [0]
 
     def walk(items: list[dict]) -> None:
         for st in items:
-            idx = counter[0]
-            counter[0] += 1
             if st.get("kind") == "repeat":
                 walk(st.get("steps") or [])
             else:
-                out[idx] = st
+                out[counter[0]] = st
+            counter[0] += 1
 
     walk(steps)
     return out
@@ -51,6 +52,7 @@ def normalize_laps(raw: list[dict]) -> list[dict]:
         laps.append({
             "i": lp.get("lapIndex"), "type": (lp.get("intensityType") or "").upper(), "step": lp.get("wktStepIndex"),
             "distance_m": round(dist, 1), "duration_s": round(dur, 1),
+            "elapsed_s": round(lp.get("duration") or dur, 1),  # a standing rest has almost no moving time
             "pace": round(dur / (dist / 1000), 1) if dist > 50 and dur else None,
             "avg_hr": lp.get("averageHR"), "max_hr": lp.get("maxHR"), "compliance": lp.get("directWorkoutComplianceScore"),
         })
@@ -79,7 +81,7 @@ def analyze(laps: list[dict], planned: dict | None, lthr: int | None = None) -> 
                 work.append(row)
         rows.append(row)
 
-    out: dict = {"laps": rows, "n_work": len(work), "verdict": None, "notes": []}
+    out: dict = {"v": VERSION, "laps": rows, "n_work": len(work), "verdict": None, "notes": []}
     if planned:
         easy_rows = [r for r in rows if r["zone"] in EASY_ZONES and r["kind"] == "run" and r["dev_pct"] is not None]
         if easy_rows and sum(r["dev_pct"] for r in easy_rows) / len(easy_rows) > 5:
@@ -118,7 +120,7 @@ def pace_insight(sessions: list[dict], today: dt.date, last_change: str | None, 
         return None
     easy = sum(1 for x in recent if x["verdict"] == "too_easy")
     hard = sum(1 for x in recent if x["verdict"] == "too_hard")
-    if easy >= 2 and hard == 0:
+    if easy >= 2 and hard == 0 and not any((x.get("rpe") or 0) >= 9 for x in recent):  # fast but all-out is not fitter
         return {"from": vdot, "to": round(vdot + 0.5, 1), "reason": _("{n} of your last {total} quality sessions were faster than target without a high HR", n=easy, total=len(recent))}
     if hard >= 2:
         return {"from": vdot, "to": round(vdot - 0.5, 1), "reason": _("{n} of your last {total} quality sessions were harder than planned", n=hard, total=len(recent))}

@@ -127,6 +127,10 @@ def ensure_admin() -> None:
                    password_hash=hash_password(PASSWORD) if PASSWORD else "",
                    created_at=time.strftime("%Y-%m-%dT%H:%M:%S")))
         s.commit()
+        if s.get_bind().dialect.name == "postgresql":  # an explicit id doesn't move the sequence: the next user would reuse 1
+            from sqlalchemy import text
+            s.connection().execute(text("SELECT setval(pg_get_serial_sequence('\"user\"', 'id'), GREATEST((SELECT MAX(id) FROM \"user\"), 1))"))
+            s.commit()
 
 
 def find_user(username: str):

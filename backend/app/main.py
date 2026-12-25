@@ -6,7 +6,7 @@ import re
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -20,7 +20,7 @@ from . import services as S
 from .ai import coach
 from .db import get_session, init_db
 from .i18n import _
-from .integrations import orycron, zepp
+from .integrations import intervals, orycron, zepp
 from .integrations.garmin import garmin, workout_to_garmin
 from .training import load
 from .training.vdot import RACE_DISTANCES_M, parse_time, race_predictions, training_paces, vdot_from_race
@@ -71,6 +71,8 @@ async def access_control(request: Request, call_next):
     finally:
         tenancy.reset_user(tok)
         i18n.reset_request_lang(ltok)
+    if uid is not None and request.method != "GET" and resp.status_code < 400:
+        intervals.nudge(uid, path)
     for k, v in SECURITY_HEADERS.items():
         resp.headers.setdefault(k, v)
     if auth.is_https(request):
@@ -108,7 +110,7 @@ def health(deep: bool = False):
 
 def _me(uid: int | None) -> dict | None:
     u = auth.get_user(uid) if uid else None
-    return {"id": u.id, "username": u.username, "name": u.name, "is_admin": u.is_admin, "lang": u.lang, "is_demo": bool(u.is_demo)} if u else None
+    return {"id": u.id, "username": u.username, "name": u.name, "is_admin": u.is_admin, "lang": u.lang, "units": u.units, "is_demo": bool(u.is_demo)} if u else None
 
 
 class LoginIn(BaseModel):
@@ -264,6 +266,7 @@ def _require_admin() -> None:
 class AccountIn(BaseModel):
     name: str | None = None
     lang: str | None = None
+    units: Literal["metric", "imperial"] | None = None
     current_password: str | None = None
     new_password: str | None = None
 
@@ -304,6 +307,9 @@ def account_put(body: AccountIn, request: Request):
             if body.lang not in i18n.LANGS:
                 raise HTTPException(400, _("Unsupported language"))
             u.lang = body.lang
+            i18n.forget_user(uid)
+        if body.units is not None:
+            u.units = body.units
             i18n.forget_user(uid)
         if body.new_password:
             if u.password_hash and not auth.verify_password(body.current_password or "", u.password_hash):
@@ -622,11 +628,14 @@ def activity_analysis(aid: int, refresh: bool = False, s: Session = DB):
     act = s.get(Activity, aid)
     if not act:
         raise HTTPException(404)
-    if act.data.get("analysis") and not refresh:
-        return act.data["analysis"]
+    old = act.data.get("analysis")
+    if old and not refresh and not S.analysis_outdated(act):
+        return old
     try:
         res = S.analyze_activity(s, act)
     except Exception as e:  # noqa: BLE001
+        if old and not refresh:  # Garmin not reachable: better the stored one than nothing
+            return old
         raise HTTPException(502, _("Could not read the Garmin laps: {e}", e=e)) from e
     if res is None:
         raise HTTPException(400, _("Lap analysis is only available for Garmin activities"))
@@ -685,7 +694,8 @@ class RaceIn(BaseModel):
 def race_result(body: RaceIn, s: Session = DB):
     if body.distance not in RACE_DISTANCES_M:
         raise HTTPException(400, _("invalid distance"))
-    v = vdot_from_race(RACE_DISTANCES_M[body.distance], parse_time(body.time))
+    dist = RACE_DISTANCES_M[body.distance]
+    v = vdot_from_race(dist, _val(lambda: parse_time(body.time, dist)))
     if body.recalibrate:
         return S.recalibrate_paces(s, v, f"race {body.distance} {body.time}")
     return S.set_race_result(s, body.distance, body.time)
@@ -693,7 +703,10 @@ def race_result(body: RaceIn, s: Session = DB):
 
 @app.get("/api/vdot")
 def calc_vdot(distance: str, time: str):
-    v = vdot_from_race(RACE_DISTANCES_M[distance], parse_time(time))
+    if distance not in RACE_DISTANCES_M:
+        raise HTTPException(400, _("invalid distance"))
+    dist = RACE_DISTANCES_M[distance]
+    v = vdot_from_race(dist, _val(lambda: parse_time(time, dist)))
     return {"vdot": round(v, 1), "paces": training_paces(v).as_dict(), "predictions": race_predictions(v)}
 
 
@@ -716,21 +729,30 @@ class PlanIn(BaseModel):
     max_weekly_km: float | None = Field(None, gt=0, le=300)
     hills: bool = True
     strength_days: list[int] | None = Field(None, max_length=3)
+    cross_days: list[int] | None = Field(None, max_length=4)
+    cross_sport: Literal["bike", "elliptical", "swim", "aqua"] = "bike"
+    recovery_from: Literal["5k", "10k", "half", "marathon"] | None = None
     current_weekly_km: float = 20
     longest_recent_run_km: float = 10
     level: str = "intermediate"
+    effort: Literal["easy", "medium", "demanding"] = "medium"
     recent_race_distance: str | None = None
     recent_race_time: str | None = None
     goal_time: str | None = None
     include_strength: bool = False
     name: str | None = None
 
-    @field_validator("run_days", "strength_days")
+    @field_validator("run_days", "strength_days", "cross_days")
     @classmethod
     def _weekdays(cls, v: list[int] | None) -> list[int] | None:
         if v is not None and any(d < 0 or d > 6 for d in v):
             raise ValueError("weekdays are 0 (Monday) .. 6 (Sunday)")
         return sorted(set(v)) if v is not None else None
+
+
+@app.get("/api/plan/next")
+def next_plan(s: Session = DB):
+    return S.next_plan(s)
 
 
 @app.post("/api/plan")
@@ -784,21 +806,22 @@ def move(wid: int, body: MoveIn, s: Session = DB):
 
 
 @app.get("/api/workouts/{wid}/alternatives")
-def workout_alternatives(wid: int, s: Session = DB):
+def workout_alternatives(wid: int, effort: Literal["easy", "medium", "demanding"] = "medium", s: Session = DB):
     try:
-        return S.workout_alternatives(s, wid)
+        return S.workout_alternatives(s, wid, effort)
     except ValueError as e:
         raise HTTPException(404, str(e)) from e
 
 
 class SwapIn(BaseModel):
     key: str
+    effort: Literal["easy", "medium", "demanding"] = "medium"
 
 
 @app.post("/api/workouts/{wid}/swap")
 def workout_swap(wid: int, body: SwapIn, s: Session = DB):
     try:
-        return S.swap_workout(s, wid, body.key)
+        return S.swap_workout(s, wid, body.key, body.effort)
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
 
@@ -816,6 +839,18 @@ def mark_done(wid: int, s: Session = DB):
     return S.workout_dict(pw)
 
 
+class CrossIn(BaseModel):
+    sport: Literal["bike", "elliptical", "swim", "aqua"] | None  # null: back to the run
+
+
+@app.post("/api/workouts/{wid}/cross")
+def cross_workout(wid: int, body: CrossIn, s: Session = DB):
+    try:
+        return S.cross_workout(s, wid, body.sport)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
 @app.post("/api/workouts/{wid}/skip")
 def skip(wid: int, s: Session = DB):
     from .db import PlannedWorkout
@@ -825,6 +860,7 @@ def skip(wid: int, s: Session = DB):
     pw.status = "skipped"
     s.add(pw)
     s.commit()
+    S._resync_garmin(s, [pw])  # off the watch too
     return S.workout_dict(pw)
 
 
@@ -908,6 +944,45 @@ class AcceptIn(BaseModel):
     accept: bool
 
 
+class EffortIn(BaseModel):
+    rpe: int | None = Field(None, ge=1, le=10)
+
+
+@app.get("/api/effort")
+def effort_view(s: Session = DB):
+    return S.effort_view(s)
+
+
+@app.post("/api/activities/{aid}/effort")
+def save_effort(aid: int, body: EffortIn, s: Session = DB):
+    try:
+        return S.save_effort(s, aid, body.rpe)
+    except ValueError as e:
+        raise HTTPException(404, str(e)) from e
+
+
+@app.post("/api/effort/proposal")
+def effort_proposal(body: AcceptIn, s: Session = DB):
+    return S.answer_effort(s, body.accept)
+
+
+class PainIn(BaseModel):
+    area: Literal["foot", "ankle", "achilles", "calf", "shin", "knee", "hamstring", "quad", "hip", "back", "other"]
+    level: int = Field(ge=0, le=10)
+    limp: bool = False
+    cross: Literal["bike", "elliptical", "swim", "aqua"] | None = None  # what to do instead while not running
+
+
+@app.get("/api/pain")
+def pain_view(s: Session = DB):
+    return S.pain_view(s)
+
+
+@app.post("/api/pain")
+def report_pain(body: PainIn, s: Session = DB):
+    return S.report_pain(s, body.area, body.level, body.limp, body.cross)
+
+
 @app.post("/api/readiness/proposal")
 def readiness_proposal(body: AcceptIn, s: Session = DB):
     return S.apply_readiness(s, body.accept)
@@ -950,6 +1025,39 @@ def garmin_mfa(body: MfaIn):
 def garmin_logout():
     garmin.logout()
     return {"ok": True}
+
+
+class IntervalsKey(BaseModel):
+    key: str = Field(min_length=8, max_length=200)
+
+
+@app.get("/api/intervals")
+def intervals_status():
+    return intervals.status()
+
+
+@app.post("/api/intervals")
+def intervals_connect(body: IntervalsKey, s: Session = DB):
+    try:
+        intervals.connect(body.key)
+        intervals.sync(s)
+    except intervals.IntervalsError as e:
+        raise HTTPException(400, str(e)) from e
+    return intervals.status()
+
+
+@app.post("/api/intervals/sync")
+def intervals_sync(s: Session = DB):
+    try:
+        return intervals.sync(s) | intervals.status()
+    except intervals.IntervalsError as e:
+        raise HTTPException(502, str(e)) from e
+
+
+@app.delete("/api/intervals")
+def intervals_disconnect():
+    intervals.leave()
+    return intervals.status()
 
 
 @app.post("/api/garmin/sync")
@@ -1163,13 +1271,21 @@ class RaceEntryIn(BaseModel):
     notes: str | None = None
 
 
-def _race_fields(body: RaceEntryIn) -> dict:
+def _race_fields(body: RaceEntryIn, distance_m: float | None = None) -> dict:
     d = body.model_dump(exclude_none=True)
+    dist = d.get("distance_m") or distance_m
     if "goal_time" in d:
-        d["goal_time_s"] = parse_time(d.pop("goal_time"))
+        d["goal_time_s"] = _val(lambda: parse_time(d.pop("goal_time"), dist))
     if "result_time" in d:
-        d["result_time_s"] = parse_time(d.pop("result_time"))
+        d["result_time_s"] = _val(lambda: parse_time(d.pop("result_time"), dist))
     return d
+
+
+def _race_distance(s: Session, rid: int) -> float | None:
+    from .db import Race
+
+    r = s.get(Race, rid)
+    return r.distance_m if r else None
 
 
 @app.get("/api/races")
@@ -1190,8 +1306,9 @@ def race_add(body: RaceEntryIn, s: Session = DB):
 
 @app.put("/api/races/{rid}")
 def race_update(rid: int, body: RaceEntryIn, s: Session = DB):
+    fields = _race_fields(body, _race_distance(s, rid))
     try:
-        return S.update_race(s, rid, **_race_fields(body))
+        return S.update_race(s, rid, **fields)
     except ValueError as e:
         raise HTTPException(404, str(e)) from e
 
@@ -1224,7 +1341,7 @@ def race_strategy(rid: int, mode: str | None = None, s: Session = DB):
 def race_strategy_save(rid: int, body: StrategyIn, s: Session = DB):
     if body.start_time and not re.match(r"^\d{1,2}:\d{2}$", body.start_time):
         raise HTTPException(400, _("Start time: HH:MM format"))
-    return _val(lambda: S.save_race_strategy(s, rid, body.mode, parse_time(body.target) if body.target else None,
+    return _val(lambda: S.save_race_strategy(s, rid, body.mode, parse_time(body.target, _race_distance(s, rid)) if body.target else None,
                                              body.start_time.zfill(5) if body.start_time else None))
 
 
@@ -1320,7 +1437,16 @@ def race_calendar_event(eid: str):
 
 DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 if DIST.exists():
-    app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")
+    class HashedFiles(StaticFiles):
+        """Vite puts a content hash in every file name under /assets: browsers can keep them forever."""
+
+        async def get_response(self, path, scope):
+            r = await super().get_response(path, scope)
+            if r.status_code in (200, 304):
+                r.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            return r
+
+    app.mount("/assets", HashedFiles(directory=DIST / "assets"), name="assets")
 
     @app.get("/{path:path}")
     def spa(path: str):

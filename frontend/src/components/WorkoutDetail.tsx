@@ -1,12 +1,13 @@
+import { dist, imperial, U } from '../units'
 import { useState } from 'react'
-import { api, fmtDate, fmtDur, fmtPace, iso, PHASE_LABEL, STATUS_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type Step, type Workout } from '../api'
+import { api, EFFORTS, fmtDate, fmtDur, fmtPace, iso, PHASE_LABEL, STATUS_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type Effort, type Step, type Workout, CROSS_LABEL, isCross, sportIcon, type CrossSport } from '../api'
 import { ExerciseList, RoutineBlock } from './Exercises'
-import { Banner, Icon, Sheet, Skeleton } from '../ui'
+import { Banner, Icon, Segmented, Sheet, Skeleton } from '../ui'
 import StepProfile, { KIND } from './StepProfile'
 import { t } from '../i18n'
 
 function dur(s: Step) {
-  if (s.duration_type === 'distance') return s.duration_value >= 1000 ? `${+(s.duration_value / 1000).toFixed(2)} km` : `${s.duration_value} m`
+  if (s.duration_type === 'distance') return s.duration_value >= (imperial ? 2000 : 1000) ? `${+dist(s.duration_value / 1000, 2).toFixed(2)} ${U.km}` : `${s.duration_value} m`
   if (s.duration_type === 'time') return s.duration_value >= 60 ? `${+(s.duration_value / 60).toFixed(1)}′` : `${s.duration_value}″`
   return t('until lap button')
 }
@@ -29,7 +30,7 @@ export function Steps({ steps, hl, prefix = '' }: { steps: Step[]; hl?: string |
             <span className="stepbar" style={{ ['--zc' as string]: zoneVar(lvl) }} />
             <div className="grow">
               <div><strong>{KIND[s.kind]}</strong> · {dur(s)}{s.zone ? <span className="muted"> · {ZONE_LABEL[s.zone] ?? s.zone}</span> : null}</div>
-              {s.pace_slow && s.pace_fast ? <div className="num" style={{ fontWeight: 600 }}>{fmtPace(s.pace_slow)}–{fmtPace(s.pace_fast)} /km</div> : null}
+              {s.pace_slow && s.pace_fast ? <div className="num" style={{ fontWeight: 600 }}>{fmtPace(s.pace_slow)}–{fmtPace(s.pace_fast)} /{U.km}</div> : null}
               {s.note ? <div className="muted small">{s.note}</div> : null}
             </div>
           </li>
@@ -42,7 +43,7 @@ export function Steps({ steps, hl, prefix = '' }: { steps: Step[]; hl?: string |
 export function WorkoutMeta({ w }: { w: Workout }) {
   return (
     <span className="num">
-      {w.sport === 'running' ? `${w.distance_km} km · ${fmtDur(w.duration_min)}` : `${fmtDur(w.duration_min || 45)} · ${t('strength')}`}
+      {w.sport === 'running' ? `${dist(w.distance_km)} ${U.km} · ${fmtDur(w.duration_min)}` : `${fmtDur(w.duration_min || 45)}${isCross(w.sport) ? '' : ` · ${t('strength')}`}`}
     </span>
   )
 }
@@ -50,14 +51,26 @@ export function WorkoutMeta({ w }: { w: Workout }) {
 type Alt = Pick<Workout, 'type' | 'title' | 'description' | 'intensity' | 'distance_km' | 'duration_min' | 'steps'> & { key: string; same_stimulus: boolean }
 
 /** Other sessions that can take this one's place: same stimulus first, an easier option last. */
-function SwapList({ w, busy, onPick }: { w: Workout; busy: boolean; onPick: (a: Alt) => void }) {
-  const alts = useApi<Alt[]>(`/api/workouts/${w.id}/alternatives`)
-  if (alts.error) return <Banner tone="bad">{alts.error}</Banner>
-  if (!alts.data) return <Skeleton h={120} />
-  if (!alts.data.length) return <p className="small muted">{t('There are no alternatives for this workout.')}</p>
+function SwapList({ w, busy, onPick }: { w: Workout; busy: boolean; onPick: (a: Alt, effort: Effort) => void }) {
+  const [effort, setEffort] = useState<Effort>('medium')
   return (
     <div className="stack" style={{ gap: 8 }}>
-      <p className="small text-2" style={{ margin: 0 }}>{t('Pick another session for that day. The first ones train the same thing in a different format; the week\'s load stays about the same.')}</p>
+      <Segmented label={t('Effort')} value={effort} onChange={setEffort} options={EFFORTS} />
+      <p className="small text-2" style={{ margin: 0 }}>{effort === 'easy' ? t('Shorter sessions with less hard running, at the same paces.')
+        : effort === 'demanding' ? t('Longer sessions with more hard running, at the same paces. Only if you feel fresh.')
+          : t('Pick another session for that day. The first ones train the same thing in a different format; the week\'s load stays about the same.')}</p>
+      <AltCards key={effort} w={w} effort={effort} busy={busy} onPick={(a) => onPick(a, effort)} />
+    </div>
+  )
+}
+
+function AltCards({ w, effort, busy, onPick }: { w: Workout; effort: Effort; busy: boolean; onPick: (a: Alt) => void }) {
+  const alts = useApi<Alt[]>(`/api/workouts/${w.id}/alternatives?effort=${effort}`)
+  if (alts.error) return <Banner tone="bad">{alts.error}</Banner>
+  if (!alts.data) return <Skeleton h={120} />
+  if (!alts.data.length) return <p className="small muted" style={{ margin: 0 }}>{t('There are no alternatives for this workout.')}</p>
+  return (
+    <>
       {alts.data.map((a) => (
         <button key={a.key} className="altcard" disabled={busy} style={{ ['--zc' as string]: zoneVar(workoutLevel({ ...a, sport: 'running' })) }} onClick={() => onPick(a)}>
           <span className="row spread" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
@@ -66,11 +79,11 @@ function SwapList({ w, busy, onPick }: { w: Workout; busy: boolean; onPick: (a: 
               {a.same_stimulus ? t('Same goal') : a.intensity === 'low' ? t('Easier') : t('Similar')}
             </span>
           </span>
-          <span className="num small muted">{a.distance_km} km · {fmtDur(a.duration_min)}</span>
+          <span className="num small muted">{dist(a.distance_km)} {U.km} · {fmtDur(a.duration_min)}</span>
           <span className="small text-2 clamp3">{a.description}</span>
         </button>
       ))}
-    </div>
+    </>
   )
 }
 
@@ -100,11 +113,11 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
       setBusy(false)
     }
   }
-  const swap = async (a: Alt) => {
+  const swap = async (a: Alt, effort: Effort) => {
     setBusy(true)
     setMsg(null)
     try {
-      const r = await api.post<Workout & { warnings: string[]; watch: { ok: number; failed: number } }>(`/api/workouts/${w.id}/swap`, { key: a.key })
+      const r = await api.post<Workout & { warnings: string[]; watch: { ok: number; failed: number } }>(`/api/workouts/${w.id}/swap`, { key: a.key, effort })
       setW(r)
       setSwapping(false)
       setMsg({ tone: r.watch.failed ? 'bad' : r.warnings.length ? 'info' : 'ok',
@@ -115,6 +128,18 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
     } finally {
       setBusy(false)
     }
+  }
+
+  const cross = async (sport: CrossSport | null) => {
+    setBusy(true)
+    setMsg(null)
+    try {
+      const r = await api.post<Workout>(`/api/workouts/${w.id}/cross`, { sport })
+      setW(r)
+      setSwapping(false)
+      setMsg({ tone: 'ok', text: t('Changed to “{title}”', { title: r.title }) })
+      onChange()
+    } catch (e) { setMsg({ tone: 'bad', text: (e as Error).message }) } finally { setBusy(false) }
   }
 
   return (
@@ -130,6 +155,13 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
       {swapping ? (
         <>
           <SwapList w={w} busy={busy} onPick={swap} />
+          <div style={{ marginTop: 16 }}>
+            <div className="micro" style={{ marginBottom: 6 }}>{t('Or without impact')}</div>
+            <div className="chips-pick">
+              {(Object.keys(CROSS_LABEL) as CrossSport[]).map((k) => <button key={k} className="chip chip-outline" disabled={busy} onClick={() => cross(k)}><Icon name={sportIcon(k)} size={16} />{CROSS_LABEL[k]}</button>)}
+            </div>
+            <p className="small muted" style={{ margin: '8px 0 0' }}>{t('Same minutes and structure, by effort instead of pace. It is not sent to the watch.')}</p>
+          </div>
           <div className="actions" style={{ marginTop: 12 }}>
             <button className="btn" onClick={() => setSwapping(false)}>{t('Keep this workout')}</button>
           </div>
@@ -140,7 +172,7 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
           <p style={{ marginTop: 12 }} className="text-2">{w.description}</p>
           {w.swapped_from && <p className="small muted">{t('Replaces “{title}” from the original plan.', { title: w.swapped_from })}</p>}
           {w.note && <Banner>{w.note}</Banner>}
-          {w.sport === 'running' && <Steps steps={w.steps} hl={hl} />}
+          {(w.sport === 'running' || (isCross(w.sport) && w.steps.length > 1)) && <Steps steps={w.steps} hl={hl} />}
           {w.sport === 'strength' && w.exercises && <ExerciseList items={w.exercises} storeKey={`ex-${w.id}`} />}
           {w.sport === 'running' && (w.intensity === 'high' || w.intensity === 'moderate' || w.type === 'race') && <RoutineBlock kind="warmup" />}
           {w.sport === 'running' && <RoutineBlock kind="mobility" />}
@@ -155,11 +187,12 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
                 <Icon name="watch" />{w.garmin_workout_id ? t('Resend to watch') : t('Send to watch')}
               </button>
             )}
-            {w.sport === 'strength' && (
+            {w.sport !== 'running' && (
               <button className={`btn ${w.status === 'done' ? '' : 'btn-primary'}`} disabled={busy} onClick={() => act(() => api.post(`/api/workouts/${w.id}/done`), w.status === 'done' ? t('Unmarked') : t('Session done!'))}>
                 <Icon name="check" />{w.status === 'done' ? t('Unmark') : t('Mark as done')}
               </button>
             )}
+            {open && isCross(w.sport) && w.swapped_from && <button className="btn" disabled={busy} onClick={() => cross(null)}><Icon name="activity" />{t('Back to running')}</button>}
             {canSwap && <button className="btn" disabled={busy} onClick={() => { setMsg(null); setSwapping(true) }}><Icon name="refresh" />{t('Change workout')}</button>}
             <button className="btn" disabled={busy || w.status === 'skipped'} onClick={() => act(() => api.post(`/api/workouts/${w.id}/skip`), t('Marked as skipped'))}>
               <Icon name="skip" />{t('Skip')}
