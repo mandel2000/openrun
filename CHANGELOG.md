@@ -32,6 +32,7 @@ All notable changes to OpenRun are documented here. The format follows [Keep a C
 ### Fixed
 - Garmin: sessions of past days that were not done, and those left behind by earlier plans, are taken off Garmin Connect every morning; skipping a session removes it at once. Done sessions stay, and only workouts created by OpenRun are touched.
 - PostgreSQL: the first invited user could not register.
+- Activity maps show again instead of OpenStreetMap's *Access blocked* notice: map requests now say which site they come from (only the domain, never the page). By @mjtimblin (#30).
 - Half-marathon plans on a low weekly volume build the long run toward 16 km instead of stopping around 10 km, still within +10% per run.
 - A new plan replaces every pending session of the old one (also the changed ones), removes them from the Garmin calendar and keeps the tune-up races already added.
 - Today showed *Week 0/11* with no phase when there were workouts before the plan's first week.
