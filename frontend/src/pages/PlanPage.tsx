@@ -253,7 +253,7 @@ function VolumeChart({ plan, onPick }: { plan: Plan; onPick: (i: number) => void
   const data = plan.weeks.map((w) => ({ name: `${t('W')}${w.index}`, index: w.index, plan: w.planned_km, done: w.done_km, low: w.low_intensity_pct }))
   return (
     <ResponsiveContainer width="100%" height={150}>
-      <BarChart data={data} margin={{ top: 8, right: 4, left: -12, bottom: 0 }} barGap={-14}
+      <BarChart data={data} margin={{ top: 8, right: 4, left: 0, bottom: 0 }} barGap={-14}
         onClick={(e) => {
           // Recharts 3 reports the bar's index (activeTooltipIndex); 2.x passed the payload
           const ev = e as { activeTooltipIndex?: number | string | null; activePayload?: { payload: { index: number } }[] } | null
