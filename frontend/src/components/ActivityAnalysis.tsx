@@ -1,3 +1,4 @@
+import { dist, imperial, U } from '../units'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { api, fmtPace, VERDICT, ZONE_LABEL, zoneLevel, zoneVar, type Analysis, type LapRow } from '../api'
 import { Banner, Icon, Segmented, Sheet, Skeleton } from '../ui'
@@ -42,7 +43,7 @@ export function LapsTable({ laps }: { laps: LapRow[] }) {
                 {l.zone && <span className="zbar" style={{ ['--zc' as string]: zoneVar(zoneLevel(l.zone)) }} title={ZONE_LABEL[l.zone]} />}
                 {LAP_TYPE[l.type] ?? l.type}
               </span></td>
-              <td className="n">{l.distance_m >= 1000 ? `${(l.distance_m / 1000).toFixed(2)} km` : `${Math.round(l.distance_m)} m`}</td>
+              <td className="n">{l.distance_m >= (imperial ? 1500 : 1000) ? `${dist(l.distance_m / 1000, 2).toFixed(2)} ${U.km}` : `${Math.round(l.distance_m)} m`}</td>
               <td className="n">{fmtPace(l.pace)}{l.target && <div className="small muted only-mobile">{fmtPace(l.target[0])}–{fmtPace(l.target[1])}</div>}</td>
               <td className="n muted hide-sm">{l.target ? `${fmtPace(l.target[0])}–${fmtPace(l.target[1])}` : ''}</td>
               <td className="n">{l.avg_hr ?? ''}</td>

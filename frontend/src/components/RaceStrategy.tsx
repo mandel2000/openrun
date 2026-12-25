@@ -1,3 +1,4 @@
+import { dist, elev, imperial, temp, U, UNIT_M } from '../units'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Area, AreaChart, Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, fmtDate, fmtPace, fmtTime, type Race } from '../api'
@@ -107,14 +108,14 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
     const n = coords.length - 1
     const total = st.course.distance_m
     const ms: Mark[] = [{ at: coords[0], label: t('Start point'), kind: 'start' }, { at: coords[n], label: t('Finish'), kind: 'finish' }]
-    for (let k = 5000; k < total; k += 5000) ms.push({ at: coords[Math.round((k / total) * n)], label: `${k / 1000}`, kind: 'km' })
+    for (let k = 5 * UNIT_M; k < total; k += 5 * UNIT_M) ms.push({ at: coords[Math.round((k / total) * n)], label: `${Math.round(k / UNIT_M)}`, kind: 'km' })
     return ms
   }, [coords, st])
 
   if (err && !st) return <div className="stack"><button className="btn btn-ghost btn-sm" onClick={onBack}>← {t('Races')}</button><Banner tone="bad">{err}</Banner></div>
   if (!st) return <div className="stack"><Skeleton h={120} /><Skeleton h={220} /><Skeleton h={300} /></div>
 
-  const profile = st.course.profile.map(([d, e]) => ({ km: +(d / 1000).toFixed(2), ele: e }))
+  const profile = st.course.profile.map(([d, e]) => ({ km: +(d / UNIT_M).toFixed(2), ele: elev(e) }))
   const paceData = st.kms.map((k) => ({ ...k, label: `${k.km}`, fast: Math.max(...st.kms.map((x) => x.pace_s)) + 12 - k.pace_s }))
   const paces = st.kms.map((k) => k.pace_s)
   const lo = Math.min(...paces), hi = Math.max(...paces)
@@ -129,14 +130,14 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
         <h2 style={{ marginTop: 6 }}>{st.race.name}</h2>
         <div className="row" style={{ marginTop: 12, gap: 24, alignItems: 'flex-end' }}>
           <div><div className="micro">{t('Goal')}</div><div className="big-time">{fmtTime(st.target_s)}</div></div>
-          <div><div className="micro">{t('Average')}</div><div className="num" style={{ fontSize: 22, fontWeight: 700 }}>{fmtPace(st.avg_pace_s)}/km</div></div>
+          <div><div className="micro">{t('Average')}</div><div className="num" style={{ fontSize: 22, fontWeight: 700 }}>{fmtPace(st.avg_pace_s)}/{U.km}</div></div>
           <div><div className="micro">{t('Halfway')}</div><div className="num" style={{ fontSize: 22, fontWeight: 700 }}>{fmtTime(st.half_s)}</div></div>
-          <div><div className="micro">{t('Elevation gain')}</div><div className="num" style={{ fontSize: 22, fontWeight: 700 }}>+{st.course.gain_m} m</div></div>
+          <div><div className="micro">{t('Elevation gain')}</div><div className="num" style={{ fontSize: 22, fontWeight: 700 }}>+{elev(st.course.gain_m)} {U.m}</div></div>
         </div>
         <div className="row small" style={{ marginTop: 12 }}>
           {st.prediction.flat_s && <span className="chip">{t('On the flat you would run {time}', { time: fmtTime(st.prediction.flat_s) })} (VDOT {st.prediction.vdot})</span>}
           {st.course.factor > 1.005 && <span className="chip">{t('Course +{pct}% vs flat', { pct: ((st.course.factor - 1) * 100).toFixed(1) })}</span>}
-          {w ? <span className={`chip chip-wrap ${st.heat_pct > 0 ? 'chip-warn' : ''}`}>{Math.round(w.temp)} °C · {t('dew point')} {Math.round(w.dew)} °C{w.rain_pct != null ? ` · ${t('rain')} ${w.rain_pct} %` : ''}{w.wind_kmh != null ? ` · ${t('wind')} ${Math.round(w.wind_kmh)} km/h` : ''}{st.heat_pct > 0 ? ` · ${t('+{pct}% for heat', { pct: st.heat_pct })}` : ''}</span>
+          {w ? <span className={`chip chip-wrap ${st.heat_pct > 0 ? 'chip-warn' : ''}`}>{Math.round(temp(w.temp))} {U.deg} · {t('dew point')} {Math.round(temp(w.dew))} {U.deg}{w.rain_pct != null ? ` · ${t('rain')} ${w.rain_pct} %` : ''}{w.wind_kmh != null ? ` · ${t('wind')} ${Math.round(dist(w.wind_kmh))} ${imperial ? 'mph' : 'km/h'}` : ''}{st.heat_pct > 0 ? ` · ${t('+{pct}% for heat', { pct: st.heat_pct })}` : ''}</span>
             : <span className="chip">{t('Weather forecast available 16 days before')}</span>}
         </div>
       </div>
@@ -164,10 +165,10 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
             onMouseMove={(e) => { const i = (e as { activeTooltipIndex?: number }).activeTooltipIndex; setHover(i != null && coords ? Math.round((i / Math.max(1, profile.length - 1)) * (coords.length - 1)) : null) }}
             onMouseLeave={() => setHover(null)}>
             <defs><linearGradient id="eleFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={c.accent} stopOpacity={0.35} /><stop offset="100%" stopColor={c.accent} stopOpacity={0.04} /></linearGradient></defs>
-            <XAxis dataKey="km" type="number" domain={[0, 'dataMax']} stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} unit=" km" tickCount={6} />
-            <YAxis stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} width={48} tickFormatter={(v) => `${Math.round(v)} m`}
+            <XAxis dataKey="km" type="number" domain={[0, 'dataMax']} stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} unit={` ${U.km}`} tickCount={6} />
+            <YAxis stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} width={48} tickFormatter={(v) => `${Math.round(v)} ${U.m}`}
               domain={[(min: number) => Math.max(0, Math.floor((min - 15) / 10) * 10), (max: number) => Math.ceil((max + 10) / 10) * 10]} />
-            <Tooltip contentStyle={tooltipStyle} formatter={(v) => [`${v} m`, t('Elevation')]} labelFormatter={(l) => `km ${l}`} />
+            <Tooltip contentStyle={tooltipStyle} formatter={(v) => [`${v} ${U.m}`, t('Elevation')]} labelFormatter={(l) => `${U.km} ${l}`} />
             <Area dataKey="ele" stroke={c.accent} strokeWidth={2} fill="url(#eleFill)" isAnimationActive={false} />
           </AreaChart>
         </ResponsiveContainer>
@@ -176,9 +177,9 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
             <XAxis dataKey="label" stroke={c.muted} fontSize={11} tickLine={false} axisLine={false} interval={0} />
             <YAxis hide domain={[0, Math.ceil(hi - lo + 14)]} />
             <Tooltip contentStyle={tooltipStyle} cursor={{ fill: c.border, opacity: 0.4 }}
-              formatter={(_v, _n, p) => [`${fmtPace((p?.payload as Km).pace_s)}/km`, t('Pace')]} labelFormatter={(l, p) => {
+              formatter={(_v, _n, p) => [`${fmtPace((p?.payload as Km).pace_s)}/${U.km}`, t('Pace')]} labelFormatter={(l, p) => {
                 const k = p?.[0]?.payload as Km | undefined
-                return k ? `Km ${l} · ${TERRAIN_LABEL[k.terrain] ?? k.terrain}${k.grade_pct ? ` ${k.grade_pct > 0 ? '+' : ''}${k.grade_pct} %` : ''} · ${t('split')} ${fmtTime(k.cum_s)}` : `Km ${l}`
+                return k ? `${U.km} ${l} · ${TERRAIN_LABEL[k.terrain] ?? k.terrain}${k.grade_pct ? ` ${k.grade_pct > 0 ? '+' : ''}${k.grade_pct} %` : ''} · ${t('split')} ${fmtTime(k.cum_s)}` : `${U.km} ${l}`
               }} />
             <Bar dataKey="fast" radius={[4, 4, 0, 0]} isAnimationActive={false}>
               {paceData.map((k) => <Cell key={k.km} fill={k.terrain === 'subida' ? c.up : k.terrain === 'bajada' ? c.down : c.flat} />)}
@@ -220,8 +221,8 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
               <div className="split-km num">{k.km}</div>
               <div className="split-main">
                 <div className="row" style={{ gap: 8 }}>
-                  <b className="num">{fmtPace(k.pace_s)}/km</b>
-                  <span className="small muted">{TERRAIN_LABEL[k.terrain] ?? k.terrain}{k.gain_m || k.loss_m ? ` · +${k.gain_m}/−${k.loss_m} m` : ''}</span>
+                  <b className="num">{fmtPace(k.pace_s)}/{U.km}</b>
+                  <span className="small muted">{TERRAIN_LABEL[k.terrain] ?? k.terrain}{k.gain_m || k.loss_m ? ` · +${elev(k.gain_m)}/−${elev(k.loss_m)} ${U.m}` : ''}</span>
                 </div>
                 {k.note && <div className="small text-2">{k.note}</div>}
               </div>

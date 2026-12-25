@@ -10,7 +10,7 @@ from collections import defaultdict
 
 from sqlmodel import Session, select
 
-from . import i18n
+from . import i18n, units
 from .db import Activity, Athlete, Meta, Plan, PlannedWorkout, Race, Wellness, engine
 from .i18n import N_, _, language_name
 from .integrations.garmin import GARMIN_FORMAT, garmin
@@ -1594,6 +1594,33 @@ def push_changed(s: Session, days: int = 7) -> list[dict]:
     return res
 
 
+CLEAN_PER_RUN = 40  # deletions per day and user: gentle with Garmin, the rest go the next day
+
+
+def clean_watch(s: Session) -> dict:
+    """Take off Garmin the sessions of past days that were not done, also those left by earlier plans.
+    Done sessions stay, linked to their activity. Only workouts created by OpenRun are touched."""
+    today = dt.date.today()
+    rows = {pw.garmin_workout_id: pw for pw in s.exec(select(PlannedWorkout).where(PlannedWorkout.garmin_workout_id.is_not(None))).all()}
+    old = set(garmin.old_workouts(today))
+    gone = 0
+    for wid, pw in rows.items():  # deleted by hand in Garmin Connect
+        if pw.status != "done" and pw.date < today.isoformat() and wid not in old:
+            pw.garmin_workout_id = None
+            s.add(pw)
+    stale = [i for i in sorted(old) if i not in rows or (rows[i].status != "done" and rows[i].date < today.isoformat())]
+    try:
+        for wid in stale[:CLEAN_PER_RUN]:
+            garmin.delete_workout(wid)
+            gone += 1
+            if wid in rows:
+                rows[wid].garmin_workout_id = None
+                s.add(rows[wid])
+    finally:
+        s.commit()  # what was deleted before an error stays recorded
+    return {"removed": gone}
+
+
 def daily_routine(s: Session, force: bool = False) -> dict:
     """Morning routine: sync → analyse → pace insights → readiness → push next 7 days."""
     st = get_settings(s)
@@ -1621,6 +1648,8 @@ def daily_routine(s: Session, force: bool = False) -> dict:
         step("readiness", lambda: adapt_today(s)["changes"])
     if connected and st["auto_push"]:
         step("watch", lambda: (lambda r: {"sent": sum(1 for x in r if x["ok"]), "errors": [x.get("error") for x in r if not x["ok"]]})(push_changed(s)))
+    if connected and log["steps"][0]["ok"]:  # without a sync, a session could be done and not known yet
+        step("watch cleanup", lambda: clean_watch(s))
     hist = meta_get(s, "daily_log").get("items", [])
     meta_set(s, "daily_log", {"items": (hist + [log])[-14:], "last_date": dt.date.today().isoformat()})
     try:
@@ -1640,7 +1669,7 @@ def notify(s: Session, kind: str | None, title: str, body: str, url: str = "/", 
 
     if kind and not get_settings(s).get(f"notify_{kind}", True):
         return 0
-    return push.send(current_user_id(), title, body, url, tag)
+    return push.send(current_user_id(), title, units.text(body), url, tag)
 
 
 def today_message(s: Session) -> tuple[str, str] | None:
@@ -1699,7 +1728,7 @@ def intraday_sync(s: Session) -> dict:
         except Exception:  # noqa: BLE001
             res = None
         km = round((act.data.get("distance_m") or 0) / 1000, 1)
-        title = f"{act.data.get('name') or _('Run')} · {km} km"
+        title = f"{act.data.get('name') or _('Run')} · {units.text(f'{km} km')}"
         if res and res.get("planned_title"):
             body = f"{res['planned_title']}: {_(VERDICT_TEXT.get(res.get('verdict'), 'analysed'))}."
             if res.get("notes"):
@@ -1843,7 +1872,7 @@ def race_strategy(s: Session, race_id: int, mode: str | None = None, target_s: f
     else:
         raise ValueError(_("I need your VDOT (Settings › Profile) or a goal time to compute the strategy"))
     target = base * (1 + heat_pct / 100)
-    plan = RP.pace_plan(profile, target, course.get("notes"))
+    plan = RP.pace_plan(profile, target, course.get("notes"), units.split_m())
     gain, loss = RP.gain_loss(profile)
     step = max(1, len(profile) // 200)
     return {
@@ -1913,7 +1942,7 @@ def push_race_strategy(s: Session, race_id: int) -> dict:
     from .training.vdot import fmt_pace
     desc = _("{name} strategy: goal {goal} ({pace}/km average, {gain} m D+). Pace per km adjusted for elevation: run the climbs by effort.",
              name=r.name, goal=fmt_time(st["target_s"]), pace=fmt_pace(st["avg_pace_s"]), gain=st["course"]["gain_m"])
-    w = save_custom_workout(s, r.date, f"🏁 {r.name}"[:50], "race", RP.watch_steps(st["kms"]), desc, "high",
+    w = save_custom_workout(s, r.date, f"🏁 {r.name}"[:50], "race", RP.watch_steps(st["kms"], name="Mi" if units.imperial() else "Km"), desc, "high",
                             existing.id if existing else None)
     pw = s.get(PlannedWorkout, w["id"])
     pw.data = {**pw.data, "race_id": r.id}
@@ -1928,11 +1957,12 @@ def push_race_strategy(s: Session, race_id: int) -> dict:
 # ---------------------------------------------------------------- activity detail (map, charts, km splits)
 
 
-def km_splits(st: dict) -> list[dict]:
+def km_splits(st: dict, unit: float = 1000.0) -> list[dict]:
+    """Splits of `unit` metres (1 km or 1 mile). "km" is the split's number; paces are always per km."""
     d, tt = st.get("d") or [], st.get("t") or []
     if len(d) < 2 or len(tt) != len(d):
         return []
-    out, start_i, next_km = [], 0, 1000.0
+    out, start_i, next_km = [], 0, unit
 
     def avg(key: str, a: int, b: int):
         vals = [v for v in (st.get(key) or [])[a:b + 1] if v]
@@ -1952,7 +1982,7 @@ def km_splits(st: dict) -> list[dict]:
             out.append({"km": len(out) + 1, "distance_m": round(dist), "time_s": round(secs),
                         "pace_s": round(secs / dist * 1000, 1) if dist > 0 else None,
                         "hr": avg("hr", start_i, i), "cad": avg("cad", start_i, i), "gain_m": round(gain)})
-            start_i, next_km = i, next_km + 1000.0
+            start_i, next_km = i, next_km + unit
     return out
 
 
@@ -1979,7 +2009,7 @@ def activity_detail(s: Session, activity_id: int, refresh: bool = False) -> dict
 
     return {"activity": {**{k: v for k, v in act.data.items() if k not in ("analysis",)}, "id": act.id, "date": act.date},
             "has_streams": bool(st), "streams": {k: v for k, v in st.items() if k not in ("lat", "lon")},
-            "coords": coords, "splits": km_splits(st),
+            "coords": coords, "splits": km_splits(st, units.split_m()),
             "dynamics": {"cadence": mean("cad"), "stride_cm": mean("stride"), "gct_ms": mean("gct"),
                          "vertical_osc_cm": mean("vo"), "power_w": mean("power")}}
 

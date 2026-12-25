@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from 'react'
-import { api, DIST_LABEL, fmtDate, useApi, type Plan } from '../api'
+import { api, DIST_LABEL, fmtDate, useApi, type Plan, fmtKm } from '../api'
 import { Icon, Sheet, Skeleton } from '../ui'
 import { t } from '../i18n'
 
@@ -41,7 +41,7 @@ export default function NextPlanCard({ onCreated }: { onCreated: () => void }) {
         {data.races.map((r) => (
           <button key={r.id} className="list-row next-up" disabled={busy} onClick={() => open(r)}>
             <Icon name="flag" size={18} />
-            <div className="grow"><div className="title">{r.name}</div><div className="meta">{fmtDate(r.date, { day: 'numeric', month: 'long', year: 'numeric' })} · {(r.distance_m / 1000).toFixed(r.distance_m % 1000 ? 1 : 0)} km</div></div>
+            <div className="grow"><div className="title">{r.name}</div><div className="meta">{fmtDate(r.date, { day: 'numeric', month: 'long', year: 'numeric' })} · {fmtKm(r.distance_m)}</div></div>
             <Icon name="chevronRight" size={16} />
           </button>
         ))}

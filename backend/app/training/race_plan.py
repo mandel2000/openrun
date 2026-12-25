@@ -213,9 +213,26 @@ def gain_loss(profile: list[list[float]]) -> tuple[float, float]:
 START_EASE = {0: 0.02, 1: 0.008}  # km index -> extra % slower (crowded start, avoid the fast-start penalty)
 
 
-def pace_plan(profile: list[list[float]], target_s: float, notes: dict | None = None) -> dict:
-    """Per-km splits for an even-effort race finishing in target_s on this profile."""
+def _cut(profile: list[list[float]], unit: float) -> list[list[float]]:
+    """The profile with a point at every split mark."""
+    out = [profile[0]]
+    for (d0, e0), (d1, e1) in zip(profile, profile[1:]):
+        k = (d0 + 1e-6) // unit + 1
+        while k * unit < d1 - 1e-6:
+            out.append([k * unit, e0 + (e1 - e0) * (k * unit - d0) / (d1 - d0)])
+            k += 1
+        out.append([d1, e1])
+    return out
+
+
+def pace_plan(profile: list[list[float]], target_s: float, notes: dict | None = None, unit: float = 1000.0) -> dict:
+    """Splits of `unit` metres (1 km or 1 mile) for an even-effort race finishing in target_s on this profile.
+    "km" is the split's number; paces are always per km. Notes are written by km."""
     distance = profile[-1][0]
+    profile = _cut(profile, unit)  # no piece of the course across two splits
+    by_split: dict[int, list[str]] = {}
+    for k, v in sorted((notes or {}).items(), key=lambda x: int(x[0])):
+        by_split.setdefault(int((int(k) - 0.5) * 1000 // unit) + 1, []).append(_(v))
     segs = []
     for (d0, e0), (d1, e1) in zip(profile, profile[1:]):
         L = d1 - d0
@@ -227,8 +244,8 @@ def pace_plan(profile: list[list[float]], target_s: float, notes: dict | None = 
     k = target_s / sum(L * w for _, _, L, _, w in segs)
     kms: dict[int, dict] = {}
     for d0, _d1, L, g, w in segs:
-        km = int((d0 + 1e-6) // 1000)
-        r = kms.setdefault(km, {"km": km + 1, "from_m": km * 1000, "to_m": min((km + 1) * 1000, distance), "time": 0.0,
+        km = int((d0 + 1e-6) // unit)
+        r = kms.setdefault(km, {"km": km + 1, "from_m": km * unit, "to_m": min((km + 1) * unit, distance), "time": 0.0,
                                 "up": 0.0, "down": 0.0, "max_grade": 0.0})
         r["time"] += L * w * k
         r["up"] += max(0.0, g * L)
@@ -246,17 +263,13 @@ def pace_plan(profile: list[list[float]], target_s: float, notes: dict | None = 
                     "split_s": round(r["time"], 1), "cum_s": round(cum, 1), "gain_m": round(r["up"]), "loss_m": round(r["down"]),
                     "grade_pct": round(net / length * 100, 1), "max_grade_pct": round(r["max_grade"], 1),
                     "terrain": "subida" if net / length > 0.012 else "bajada" if net / length < -0.012 else "llano",
-                    "note": _n((notes or {}).get(r["km"]) or (notes or {}).get(str(r["km"])))})
-    half = next((x["cum_s"] for x in out if x["km"] * 1000 >= distance / 2), None)
+                    "note": " ".join(by_split.get(r["km"], [])) or None})
+    half = round(sum(max(0.0, min(d1, distance / 2) - d0) * w * k for d0, d1, _L, _g, w in segs if d0 < distance / 2), 1)
     return {"kms": out, "total_s": round(cum), "avg_pace_s": round(cum / distance * 1000, 1), "flat_pace_s": round(flat_pace, 1),
             "half_s": half, "course_factor": round(course_factor(profile), 4)}
 
 
 TERRAIN = {"subida": N_("uphill"), "bajada": N_("downhill"), "llano": N_("flat")}  # ids stay Spanish (API data)
-
-
-def _n(note: str | None) -> str | None:
-    return _(note) if note else note
 
 
 def fuelling(total_s: float, weight_kg: float | None, distance_m: float) -> list[str]:
@@ -292,11 +305,11 @@ def strategy_tips(total_s: float, cf: float, heat_pct: float) -> list[str]:
     return tips
 
 
-def watch_steps(kms: list[dict], tolerance_s: float = 6.0) -> list[dict]:
+def watch_steps(kms: list[dict], tolerance_s: float = 6.0, name: str = "Km") -> list[dict]:
     """Garmin steps: one distance step per km (pace window ±tolerance) — the watch alerts per km."""
     steps = []
     for x in kms:
         steps.append({"kind": "run", "duration_type": "distance", "duration_value": x["distance_m"],
                       "pace_slow": round(x["pace_s"] + tolerance_s, 1), "pace_fast": round(x["pace_s"] - tolerance_s, 1),
-                      "zone": None, "note": f"Km {x['km']}: {x['note'] or _(TERRAIN[x['terrain']])}"[:120]})
+                      "zone": None, "note": f"{name} {x['km']}: {x['note'] or _(TERRAIN[x['terrain']])}"[:120]})
     return steps

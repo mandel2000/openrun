@@ -1,3 +1,4 @@
+import { dist, imperial, localizeUnits, perUnit, U } from './units'
 import { useCallback, useEffect, useState } from 'react'
 import { getLang, locale, t } from './i18n'
 
@@ -123,7 +124,7 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
     }
     throw new Error(typeof msg === 'string' ? msg : JSON.stringify(msg))
   }
-  return r.json() as Promise<T>
+  return localizeUnits(await r.json() as T)
 }
 
 // Last answer of each GET in this session: pages show it at once and refresh it in the background.
@@ -162,9 +163,10 @@ export type Effort = 'easy' | 'medium' | 'demanding'
 export const EFFORT_LABEL: Record<Effort, string> = { easy: t('Gentle'), medium: t('Medium'), demanding: t('Demanding') }
 export const EFFORTS = Object.entries(EFFORT_LABEL) as [Effort, string][]
 
+/** Seconds per km → "5:30" per km or per mile; the suffix is `/${U.km}`. */
 export const fmtPace = (s?: number | null) => {
   if (!s) return ''
-  const r = Math.round(s)
+  const r = Math.round(perUnit(s))
   return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')}`
 }
 
@@ -242,7 +244,7 @@ export const fmtTime = (s?: number | null) => {
   const r = Math.round(s), h = Math.floor(r / 3600), m = Math.floor((r % 3600) / 60), sec = r % 60
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`
 }
-export const fmtKm = (m?: number | null) => (m ? `${+(m / 1000).toFixed(m % 1000 ? 1 : 0)} km` : '')
+export const fmtKm = (m?: number | null) => (m ? `${+dist(m / 1000).toFixed(imperial || m % 1000 ? 1 : 0)} ${U.km}` : '')
 
 export type LapRow = {
   i: number; type: string; step: number | null; distance_m: number; duration_s: number; elapsed_s?: number; pace: number | null

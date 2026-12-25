@@ -1,7 +1,14 @@
 """Tests run as user 1 (the admin / single-user owner) unless they switch with tenancy.as_user()."""
+import os
+import tempfile
+
 import pytest
 
-from app import tenancy
+# always throwaway data, set before anything imports the app: never the real database or Garmin session
+_tmp = tempfile.mkdtemp()
+os.environ.update(OPENRUN_DB=os.path.join(_tmp, "tests.db"), OPENRUN_DATA=_tmp, OPENRUN_GARMIN_TOKENS=os.path.join(_tmp, "garmin"))
+
+from app import tenancy  # noqa: E402
 
 tenancy.set_user(1)
 

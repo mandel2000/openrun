@@ -1,3 +1,4 @@
+import { paceText, U } from '../units'
 import { useEffect, useState } from 'react'
 import { CartesianGrid, Legend, Line, LineChart, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, daysBetween, DIST_LABEL, fmtDate, garminActivityUrl, iso, useApi, VERDICT } from '../api'
@@ -68,7 +69,7 @@ function RecordsView() {
                 <>
                   <div className="grow">
                     <div className="big-time">{r.time}</div>
-                    <div className="meta num">{r.pace} /km · {fmtDate(r.date, { day: 'numeric', month: 'short', year: 'numeric' })}{r.approx ? ` · ${t('approx.')}` : ''}</div>
+                    <div className="meta num">{paceText(r.pace)} /{U.km} · {fmtDate(r.date, { day: 'numeric', month: 'short', year: 'numeric' })}{r.approx ? ` · ${t('approx.')}` : ''}</div>
                   </div>
                   <div className="right row" style={{ flexWrap: 'nowrap' }}>
                     {daysBetween(r.date, today) <= 30 && <span className="chip chip-accent">{t('NEW')}</span>}
@@ -115,7 +116,7 @@ function PredictionsView() {
             <div key={k} className="list-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 4 }}>
               <div className="row spread">
                 <b>{DIST_LABEL[k]}</b>
-                <span><b className="big-time">{data.consensus[k]?.time ?? '–'}</b> <span className="small muted">{data.consensus[k]?.pace}/km</span></span>
+                <span><b className="big-time">{data.consensus[k]?.time ?? '–'}</b> <span className="small muted">{paceText(data.consensus[k]?.pace)}/{U.km}</span></span>
               </div>
               <div className="small muted num">{models.map((m) => `${data.models[m].label} ${data.models[m].times[k]?.time ?? '–'}`).join(' · ')}</div>
             </div>
@@ -128,7 +129,7 @@ function PredictionsView() {
               {PRED_KEYS.map((k) => (
                 <tr key={k}>
                   <td style={{ fontWeight: 600 }}>{DIST_LABEL[k]}</td>
-                  <td className="n"><b className="big-time" style={{ fontSize: 17 }}>{data.consensus[k]?.time ?? '–'}</b><div className="small muted">{data.consensus[k]?.pace}/km</div></td>
+                  <td className="n"><b className="big-time" style={{ fontSize: 17 }}>{data.consensus[k]?.time ?? '–'}</b><div className="small muted">{paceText(data.consensus[k]?.pace)}/{U.km}</div></td>
                   {models.map((m) => <td key={m} className="n num">{data.models[m].times[k]?.time ?? '–'}</td>)}
                 </tr>
               ))}

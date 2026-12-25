@@ -1,3 +1,4 @@
+import { dist, elev, imperial, U, UNIT_M } from './units'
 import { fmtDate, fmtPace, fmtTime, zoneLevel, type Analysis } from './api'
 import type { Detail } from './components/ActivityDetail'
 import { locale, t } from './i18n'
@@ -57,7 +58,7 @@ export function segmentsOf(a: Analysis | null): Segment[] {
 }
 
 const fmtSecs = (s: number) => (s < 60 ? `${s}″` : s % 60 ? fmtTime(s) : `${s / 60}′`)
-const fmtMetres = (m: number) => (m >= 1000 ? `${num(m / 1000, m % 1000 ? 1 : 0)} km` : `${m} m`)
+const fmtMetres = (m: number) => (imperial && m === 1600 ? '1 mi' : m >= 1000 ? `${num(m / 1000, m % 1000 ? 1 : 0)} km` : `${m} m`)
 
 /** Size of a repeat as it was planned, "20″" or "1 km", or null when they are not alike. */
 function repSize(reps: Segment[]): string | null {
@@ -185,10 +186,10 @@ type Stat = [label: string, value: string, unit: string]
 function stats(d: ShareData, o: ShareOptions, distance: boolean): Stat[] {
   const a = d.detail.activity
   const out: Stat[] = []
-  if (distance && a.distance_m) out.push([t('Distance'), num(a.distance_m / 1000, 2), 'km'])
+  if (distance && a.distance_m) out.push([t('Distance'), num(dist(a.distance_m / 1000, 2), 2), U.km])
   if (a.duration_s) out.push([t('Time'), fmtTime(a.duration_s), ''])
-  if (a.distance_m && a.duration_s) out.push([t('Avg pace'), fmtPace(a.duration_s / (a.distance_m / 1000)), '/km'])
-  if (a.elevation_gain != null) out.push([t('Elevation gain'), num(a.elevation_gain), 'm'])
+  if (a.distance_m && a.duration_s) out.push([t('Avg pace'), fmtPace(a.duration_s / (a.distance_m / 1000)), `/${U.km}`])
+  if (a.elevation_gain != null) out.push([t('Elevation gain'), num(elev(a.elevation_gain)), U.m])
   if (o.hr && a.avg_hr) out.push([t('Avg HR'), num(a.avg_hr), t('bpm')])
   if (a.avg_cadence) out.push([t('Cadence'), num(a.avg_cadence), t('spm')])
   return out
@@ -234,7 +235,7 @@ function drawSummary(ctx: Ctx, d: ShareData, o: ShareOptions, area: Box, route: 
   const y = header(ctx, d, area.y)
   const a = d.detail.activity
   const bottom = area.y + area.h
-  if (a.distance_m) valueUnit(ctx, num(a.distance_m / 1000, 2), 'km', M - 8, y + 220, 240, W - 2 * M)
+  if (a.distance_m) valueUnit(ctx, num(dist(a.distance_m / 1000, 2), 2), U.km, M - 8, y + 220, 240, W - 2 * M)
   const items = stats(d, o, !a.distance_m)
   const rows = Math.ceil(items.length / 3)
   const gridY = bottom - rows * 72 * 2.3 + 40
@@ -349,12 +350,12 @@ function drawRows(ctx: Ctx, rows: Row[], b: Box, showHr: boolean, head: string) 
 function drawReps(ctx: Ctx, d: ShareData, o: ShareOptions, area: Box) {
   const y = header(ctx, d, area.y)
   const segs = segmentsOf(d.analysis), reps = segs.filter((r) => r.kind === 'rep')
-  const dist = reps.reduce((s, r) => s + r.m, 0), secs = reps.reduce((s, r) => s + r.s, 0)
+  const metres = reps.reduce((s, r) => s + r.m, 0), secs = reps.reduce((s, r) => s + r.s, 0)
   const withHr = reps.filter((r) => r.hr)
   valueUnit(ctx, repsHeading(reps), '', M - 4, y + 130, 130, W - 2 * M, C.accent)
-  const items: Stat[] = [[t('Avg pace'), fmtPace(secs / (dist / 1000)), '/km'], [t('Fastest'), fmtPace(Math.min(...reps.map((r) => r.pace))), '/km']]
+  const items: Stat[] = [[t('Avg pace'), fmtPace(secs / (metres / 1000)), `/${U.km}`], [t('Fastest'), fmtPace(Math.min(...reps.map((r) => r.pace))), `/${U.km}`]]
   if (o.hr && withHr.length) items.push([t('Avg HR'), num(withHr.reduce((s, r) => s + r.hr!, 0) / withHr.length), t('bpm')])
-  else items.push([t('Fast distance'), num(dist / 1000, 1), 'km'])
+  else items.push([t('Fast distance'), num(dist(metres / 1000), 1), U.km])
   statGrid(ctx, items, M, y + 170, W - 2 * M, 3, 64)
   const top = y + 340
   const size = repSize(reps)
@@ -362,7 +363,7 @@ function drawReps(ctx: Ctx, d: ShareData, o: ShareOptions, area: Box) {
     if (r.kind === 'rest') return `${t('Rest')} ${fmtSecs(Math.max(5, Math.round(r.s / 5) * 5))}`
     if (r.kind === 'rep') return `${reps.indexOf(r) + 1} · ${size ?? repSize([r]) ?? (r.m >= 1000 ? `${num(r.m / 1000, 2)} km` : fmtSecs(Math.round(r.s)))}`
     const name = r.type === 'WARMUP' ? t('Warm-up') : r.type === 'COOLDOWN' ? t('Cool-down') : t('Easy')
-    return `${name} ${r.m >= 950 ? `${num(r.m / 1000, 1)} km` : fmtMetres(Math.round(r.m / 10) * 10)}`
+    return `${name} ${r.m >= 950 ? `${num(dist(r.m / 1000), 1)} ${U.km}` : fmtMetres(Math.round(r.m / 10) * 10)}`
   }
   drawRows(ctx, segs.filter((r) => o.rests || r.kind !== 'rest').map((r) => ({
     label: label(r), pace: r.pace, hr: r.hr, color: r.kind === 'rest' ? '#3A414D' : r.zone ? ZONE[zoneLevel(r.zone)] : r.kind === 'rep' ? C.accent : ZONE[2],
@@ -374,12 +375,12 @@ function drawSplits(ctx: Ctx, d: ShareData, o: ShareOptions, area: Box) {
   statGrid(ctx, stats(d, o, true).slice(0, 3), M, y + 20, W - 2 * M, 3, 72)
   const top = y + 205
   const rows = d.detail.splits.filter((s) => s.pace_s && s.distance_m >= 100)
-  const full = rows.filter((s) => s.distance_m >= 950)
+  const full = rows.filter((s) => s.distance_m >= 0.95 * UNIT_M)
   const best = Math.min(...(full.length ? full : rows).map((s) => s.pace_s!))
   drawRows(ctx, rows.map((s) => ({
-    label: s.distance_m < 950 ? num(s.distance_m / 1000, 2) : `${s.km}`, pace: s.pace_s!, hr: s.hr,
+    label: s.distance_m < 0.95 * UNIT_M ? num(s.distance_m / UNIT_M, 2) : `${s.km}`, pace: s.pace_s!, hr: s.hr,
     color: s.pace_s === best ? C.accent : '#1B7F74',
-  })), { x: M, y: top, w: W - 2 * M, h: area.y + area.h - top }, o.hr, 'km')
+  })), { x: M, y: top, w: W - 2 * M, h: area.y + area.h - top }, o.hr, U.km)
 }
 
 type Series = { x: number[]; y: (number | null)[] }
@@ -423,10 +424,10 @@ function drawCharts(ctx: Ctx, d: ShareData, o: ShareOptions, area: Box) {
   statGrid(ctx, stats(d, o, true).slice(0, 3), M, y + 20, W - 2 * M, 3, 72)
   const pace = paceSeries(d)
   const panels: { label: string; note: string; y: (number | null)[]; color: string; fmt: (v: number) => string }[] = []
-  if (pace) panels.push({ label: t('Pace'), note: a.distance_m && a.duration_s ? `${fmtPace(a.duration_s / (a.distance_m / 1000))} /km` : '', y: pace.y, color: C.accent, fmt: (v) => fmtPace(1000 / v) })
+  if (pace) panels.push({ label: t('Pace'), note: a.distance_m && a.duration_s ? `${fmtPace(a.duration_s / (a.distance_m / 1000))} /${U.km}` : '', y: pace.y, color: C.accent, fmt: (v) => fmtPace(1000 / v) })
   if (o.hr && s.hr?.some(Boolean)) panels.push({ label: t('Heart rate'), note: a.avg_hr ? `${num(a.avg_hr)} ${t('bpm')}` : '', y: s.hr.map((v) => v || null), color: C.hr, fmt: (v) => num(v) })
-  if (s.ele?.some((v) => v != null)) panels.push({ label: t('Elevation'), note: a.elevation_gain != null ? `↑ ${num(a.elevation_gain)} m` : '', y: s.ele, color: C.ele, fmt: (v) => `${num(v)} m` })
-  const x = s.d!.map((v) => v ?? 0), end = x.reduce((m, v) => Math.max(m, v), 0) / 1000
+  if (s.ele?.some((v) => v != null)) panels.push({ label: t('Elevation'), note: a.elevation_gain != null ? `↑ ${num(elev(a.elevation_gain))} ${U.m}` : '', y: s.ele, color: C.ele, fmt: (v) => `${num(elev(v))} ${U.m}` })
+  const x = s.d!.map((v) => v ?? 0), end = x.reduce((m, v) => Math.max(m, v), 0) / UNIT_M
   const top = y + 215, axis = 44, h = (area.y + area.h - top - axis) / panels.length
   const left = M + 110, w = W - M - left
   panels.forEach((p, i) => {
@@ -440,7 +441,7 @@ function drawCharts(ctx: Ctx, d: ShareData, o: ShareOptions, area: Box) {
   })
   const step = [1, 2, 5, 10, 20].find((v) => end / v <= 8) ?? 50
   for (let k = step; k <= end; k += step) text(ctx, `${k}`, left + (k / end) * w, area.y + area.h - 8, 24, C.muted, 600, 'center')
-  text(ctx, 'km', left - 16, area.y + area.h - 8, 24, C.muted, 600, 'right')
+  text(ctx, U.km, left - 16, area.y + area.h - 8, 24, C.muted, 600, 'right')
 }
 
 /** Draws the picture. `mapMissing` is true when the base map could not be downloaded. */

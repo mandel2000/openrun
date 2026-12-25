@@ -1,3 +1,4 @@
+import { unitLabel } from './units'
 import { es } from './locales/es'
 
 // UI strings are written in English in the code and looked up in a per-language dictionary
@@ -44,6 +45,6 @@ export const locale = () => (lang === 'es' ? 'es-ES' : 'en-GB')
 
 /** Translate an English UI string; `{name}` placeholders are filled from `vars`. */
 export function t(text: string, vars?: Record<string, string | number>): string {
-  const s = DICTS[lang]?.[text] ?? text
+  const s = unitLabel(DICTS[lang]?.[text] ?? text)
   return vars ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : s
 }
