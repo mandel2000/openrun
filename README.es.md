@@ -33,17 +33,20 @@ En español e inglés (cada usuario lo elige en *Ajustes*).
 
 - **Planes** de 5K, 10K, media, maratón y forma general: periodización (base → desarrollo → específico → afinamiento), ritmos VDOT de Daniels, ~80/20 de intensidad, progresión ≤ 10 % con descargas y sin picos en una sola salida, de 1 a 7 días de carrera en los días que elijas, límite opcional de km semanales, formatos de sesión que rotan (cuestas, fartlek, umbral, VO₂máx, ritmo de carrera), tiradas largas ajustadas al objetivo, cambio de cualquier sesión por otra equivalente y fuerza opcional en los días que elijas.
 - **Garmin** (probado con un Forerunner 265): descarga actividades, HRV, sueño y FC en reposo; envía entrenos estructurados con objetivos de ritmo al calendario de Garmin Connect, que se sincroniza con el reloj.
-- **¿Sin Garmin?** Sube `.fit`, `.gpx` o `.tcx` de cualquier reloj o app, o tu exportación completa de Strava. Tienen mapa, gráficas y parciales y cuentan para el plan.
+- **¿Sin Garmin?** Envía los entrenos a COROS, Suunto, Wahoo, Amazfit o Huawei a través de intervals.icu (experimental) y sube `.fit`, `.gpx` o `.tcx` de cualquier reloj o app, o tu exportación completa de Strava. Tienen mapa, gráficas y parciales y cuentan para el plan.
 - **Readiness 0–100** con HRV, sueño, FC en reposo, carga (forma/ACWR) y un check-in diario de dos toques. Si llegas cansado propone suavizar el entreno de hoy; tú aceptas o mantienes el plan, y el coach explica por qué.
 - **El plan se adapta**: una sesión clave perdida se propone más adelante en la semana (nunca junto a otro día duro), una carrera hecha un día tarde cuenta, y "He estado parado N días" (enfermedad, lesión, viaje) hace la vuelta progresiva y reajusta ritmos si hace falta.
+- **Dolor, esfuerzo y entrenamiento cruzado**: di qué te duele y el plan afloja, para o te devuelve a correr poco a poco; puntúa cuánto te ha costado cada carrera; cambia una carrera por bici, elíptica, natación o carrera en agua.
 - **Análisis post-entreno**: cada serie frente a su objetivo; si las sesiones salen sistemáticamente más fáciles o más duras, se recalibran los ritmos (como *Pace Insights*).
-- **Ajuste por calor**: temperatura y punto de rocío previstos a tu hora de entreno.
+- **El tiempo**: temperatura y punto de rocío previstos a tu hora de entreno (los ritmos no cambian).
 - **Estrategia de carrera**: ritmo km a km a esfuerzo constante sobre el perfil real (GPX/TCX/KML o enlace), calor previsto ese día, geles e hidratos y entreno de carrera en el reloj.
 - **Actividades**: mapa, ritmo/FC/altitud sincronizados, parciales por km y dinámica de carrera.
+- **Imágenes para compartir** en Strava o en una historia: resumen, mapa, series, parciales o gráficas, creadas en tu navegador, con la salida y la llegada ocultas por defecto.
 - **Récords y predicciones** (1K a maratón), carga de entrenamiento (TRIMP, CTL/ATL) y resumen semanal con comentario del coach.
 - **Coach IA** dentro de la app (planes gratuitos de NVIDIA o Gemini, Ollama en local, o APIs de Anthropic/OpenAI/Groq/OpenRouter) o desde **Claude Desktop / Gemini CLI por MCP** con tu propia suscripción. Los ritmos los calcula siempre el servidor desde tu VDOT, nunca el modelo.
 - **Varios usuarios** por invitación: cada persona con su plan, su Garmin, su coach, sus datos y su token personal para el MCP. Límite diario de IA por usuario.
-- **App instalable (PWA)** con notificaciones propias: entreno del día, análisis tras cada carrera, sesiones perdidas y resumen semanal.
+- **Kilómetros o millas**, español o inglés, por cuenta.
+- **App instalable (PWA)** que se abre sin conexión con los últimos datos vistos, con notificaciones propias: entreno del día, análisis tras cada carrera, sesiones perdidas y resumen semanal.
 - Bandas de pulso Bluetooth (p. ej. Amazfit Helio Strap) para medir la HRV por la mañana desde el navegador; importación de datos de Zepp.
 
 ## Empezar

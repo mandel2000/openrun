@@ -33,9 +33,10 @@
 
 - **Training plans** for 5K, 10K, half, marathon and general fitness: periodisation (base → build → specific → taper), Daniels VDOT paces, ~80/20 intensity, ≤ 10 % weekly progression with recovery weeks and no single-run spikes, 1–7 running days on the weekdays you choose, an optional weekly km ceiling, rotating session formats (hills, fartlek, threshold, VO₂max, race pace), long runs sized to the goal, swap any session for an equivalent one, optional strength on chosen days, and three effort modes (gentle, medium, demanding).
 - **Garmin** (tested with a Forerunner 265): pulls activities, HRV, sleep and resting HR; pushes structured workouts with pace targets to the Garmin Connect calendar, which syncs to the watch.
-- **No Garmin? No problem**: upload `.fit`, `.gpx` or `.tcx` files from any watch or app, or your whole Strava export. Uploaded runs get maps, charts and splits and count for the plan.
+- **No Garmin? No problem**: send the workouts to COROS, Suunto, Wahoo, Amazfit or Huawei through intervals.icu (experimental), and upload `.fit`, `.gpx` or `.tcx` files from any watch or app, or your whole Strava export. Uploaded runs get maps, charts and splits and count for the plan.
 - **Readiness 0–100** from HRV, sleep, resting HR, training load (form/ACWR) and a two-tap daily check-in. When you are tired it proposes a softer version of today's session; you accept or keep the plan, and the coach explains why.
 - **The plan adapts**: missed key sessions get a proposed slot later in the week (never next to another hard day), a run done a day late still counts, and "I've been off N days" (illness, injury, travel) eases you back and re-paces when needed.
+- **Pain, effort and cross-training**: say what hurts and the plan lightens, stops or brings running back step by step; rate how hard each run felt; swap a run for bike, elliptical, swimming or deep-water running.
 - **Post-run analysis**: every interval against its target; when sessions consistently come out easier or harder, paces are recalibrated (like *Pace Insights*).
 - **Weather**: forecast temperature and dew point at your usual training hour, shown with the next sessions (paces are not changed).
 - **Race strategy**: per-km pacing at even effort on the real course profile (GPX/TCX/KML or link), forecast heat on race day, fuelling plan, and a race workout on your watch.
@@ -44,7 +45,8 @@
 - **Records and predictions** (1K to marathon), training load (TRIMP, CTL/ATL), weekly review with an AI comment.
 - **AI coach** inside the app (NVIDIA or Gemini free tiers, Ollama locally, or Anthropic/OpenAI/Groq/OpenRouter APIs) or from **Claude Desktop / Gemini CLI via MCP** using your own subscription. Paces are always computed by the server from your VDOT, never by the model.
 - **Multi-user** with invitation links: each person has their own plan, Garmin account, coach, data and personal MCP token. Per-user daily AI limits.
-- **Installable web app (PWA)** with its own push notifications: today's session, post-run analysis, missed sessions, weekly review.
+- **Kilometres or miles**, English or Spanish, per account.
+- **Installable web app (PWA)** that opens offline with the last data seen, with its own push notifications: today's session, post-run analysis, missed sessions, weekly review.
 - Bluetooth heart-rate straps (e.g. Amazfit Helio Strap) for a morning HRV measurement from the browser; Zepp data import.
 
 The reasoning and references behind each training rule are in [docs/science.md](docs/science.md).

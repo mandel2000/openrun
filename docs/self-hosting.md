@@ -50,7 +50,7 @@ cp .env.example .env    # set OPENRUN_PASSWORD (12+ characters)
 docker compose up -d    # http://localhost:8000
 ```
 
-The compose file uses the published image `ghcr.io/mandel2000/openrun` (amd64 and arm64, so a Raspberry Pi 4/5 works). `docker compose build` builds it from your checkout instead; `OPENRUN_VERSION=0.1.0` pins a release and `OPENRUN_PORT` changes the host port.
+The compose file uses the published image `ghcr.io/mandel2000/openrun` (amd64 and arm64, so a Raspberry Pi 4/5 works). `docker compose build` builds it from your checkout instead; `OPENRUN_VERSION=0.3.0` pins a release and `OPENRUN_PORT` changes the host port.
 
 Plain HTTP is fine on a trusted network. Anywhere else, put it behind HTTPS (next section): passwords and session cookies must not travel in clear text.
 
