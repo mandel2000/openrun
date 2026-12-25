@@ -1,3 +1,4 @@
+import { getUnits, setUnits, type Units } from '../units'
 import { useEffect, useRef, useState } from 'react'
 import { api, fmtDate, useApi } from '../api'
 import type { Me } from '../App'
@@ -858,13 +859,17 @@ function ThemeCard() {
   }, [theme])
   return (
     <div className="card">
-      <ConnHead icon={theme === 'dark' ? 'moon' : 'sun'} title={t('Appearance and language')} status={null} />
+      <ConnHead icon={theme === 'dark' ? 'moon' : 'sun'} title={t('Appearance, language and units')} status={null} />
       <div style={{ marginTop: 12 }}>
         <Segmented label={t('Theme')} value={theme} onChange={setTheme} options={[['system', t('System')], ['light', t('Light')], ['dark', t('Dark')]]} />
       </div>
       <div style={{ marginTop: 12 }}>
         <Segmented label={t('Language')} value={getLang()} options={LANGS}
           onChange={(l: Lang) => { api.put('/api/account', { lang: l }).catch(() => {}).finally(() => setLang(l)) }} />
+      </div>
+      <div style={{ marginTop: 12 }}>
+        <Segmented label={t('Units')} value={getUnits()} options={[['metric', t('Kilometres')], ['imperial', t('Miles')]]}
+          onChange={(u: Units) => { api.put('/api/account', { units: u }).catch(() => {}).finally(() => setUnits(u)) }} />
       </div>
     </div>
   )

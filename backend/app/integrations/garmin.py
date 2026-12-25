@@ -10,6 +10,7 @@ from __future__ import annotations
 import datetime as dt
 import logging
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -223,6 +224,28 @@ class GarminService:
 
     def delete_workout(self, workout_id: int | str) -> None:
         self.client().delete_workout(workout_id)
+
+    def old_workouts(self, before: dt.date) -> list[str]:
+        """Ids of the workouts OpenRun created ("OR 12-19 Long run…") for a day before `before`."""
+        out: list[str] = []
+        for start in range(0, 1000, 100):
+            page = self.client().get_workouts(start, 100) or []
+            for w in page:
+                m = re.match(r"OR (\d\d)-(\d\d) ", w.get("workoutName") or "")
+                if not m or not w.get("createdDate"):
+                    continue
+                made = dt.date.fromisoformat(w["createdDate"][:10])
+                try:
+                    day = dt.date(made.year, int(m[1]), int(m[2]))
+                    if (made - day).days > 180:  # made in December for January
+                        day = day.replace(year=made.year + 1)
+                except ValueError:
+                    continue
+                if day < before:
+                    out.append(str(w["workoutId"]))
+            if len(page) < 100:
+                break
+        return out
 
     # --- data
     def fetch_activities(self, start: dt.date, end: dt.date) -> list[dict]:

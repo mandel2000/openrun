@@ -1,3 +1,4 @@
+import { guessUnits, setUnits, type Units } from './units'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { api, clearCache, type Plan } from './api'
 import TodayPage from './pages/TodayPage'
@@ -64,7 +65,7 @@ function SyncChip({ st, onSynced }: { st: GStatus | null; onSynced: () => void }
   )
 }
 
-export type Me = { id: number; username: string; name: string; is_admin: boolean; lang?: Lang | null; is_demo?: boolean }
+export type Me = { id: number; username: string; name: string; is_admin: boolean; lang?: Lang | null; units?: Units | null; is_demo?: boolean }
 
 const inviteFromHash = () => {
   const m = window.location.hash.match(/^#invitacion=([\w-]+)/)
@@ -201,6 +202,8 @@ export default function App() {
       // the account's language wins (same on every device); a new account takes this browser's
       if (r.user?.lang && r.user.lang !== getLang()) setLang(r.user.lang)
       else if (r.user && !r.user.lang) api.put('/api/account', { lang: getLang() }).catch(() => {})
+      if (r.user?.units) setUnits(r.user.units)
+      else if (r.user) { const u = guessUnits(); api.put('/api/account', { units: u }).then(() => setUnits(u)).catch(() => {}) }
     }).catch(() => {})
   }, [])
   useEffect(() => { loadMe() }, [loadMe])

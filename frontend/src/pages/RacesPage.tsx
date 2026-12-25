@@ -1,3 +1,4 @@
+import { dist, toKm, U } from '../units'
 import { lazy, Suspense, useState } from 'react'
 import { api, fmtDate, fmtKm, fmtTime, iso, useApi, type Plan, type Race } from '../api'
 import { Banner, Empty, Icon, Segmented, Sheet, Skeleton } from '../ui'
@@ -45,7 +46,7 @@ function AddRaceSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (r: 
     try {
       const e = await api.get<CalEvent>(`/api/race-calendar/${it.external_id.split(':')[1]}`)
       setEv(e)
-      setForm((f) => ({ ...f, km: e.distances_km[0] ? String(e.distances_km[0]) : '', location: e.location ?? '' }))
+      setForm((f) => ({ ...f, km: e.distances_km[0] ? String(dist(e.distances_km[0], 3)) : '', location: e.location ?? '' }))
     } catch (e) { setErr((e as Error).message) }
   }
   const save = async () => {
@@ -53,7 +54,7 @@ function AddRaceSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (r: 
     setErr(null)
     try {
       const r = await api.post<AddResult>('/api/races', {
-        name: form.name, date: form.date, distance_m: form.km ? Math.round(+form.km * 1000) : undefined, priority: form.priority,
+        name: form.name, date: form.date, distance_m: form.km ? Math.round(toKm(+form.km) * 1000) : undefined, priority: form.priority,
         location: form.location || undefined, goal_time: form.goal_time || undefined,
         ...(sel ? { url: sel.url, source: 'orycron', external_id: sel.external_id } : { source: 'manual' }),
       })
@@ -107,7 +108,7 @@ function AddRaceSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (r: 
           {ev && ev.distances_km.length > 1 && (
             <div className="row" style={{ marginTop: 10 }}>
               <span className="small muted">{t('Distances')}:</span>
-              {ev.distances_km.map((k) => <button key={k} className={`btn btn-sm ${+form.km === k ? 'btn-primary' : ''}`} onClick={() => set('km', String(k))}>{k} km</button>)}
+              {ev.distances_km.map((k) => <button key={k} className={`btn btn-sm ${+form.km === dist(k, 3) ? 'btn-primary' : ''}`} onClick={() => set('km', String(dist(k, 3)))}>{dist(k)} {U.km}</button>)}
             </div>
           )}
           <div style={{ marginTop: 14 }}>

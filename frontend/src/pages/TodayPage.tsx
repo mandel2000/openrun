@@ -1,3 +1,4 @@
+import { dist, imperial, temp, U } from '../units'
 import { useState } from 'react'
 import { addDays, api, sportIcon, DAY_NAMES, type Weather, daysBetween, fmtDate, fmtTime, iso, levelLabel, PHASE_LABEL, useApi, workoutLevel, zoneVar, type Plan, type Race, type Workout } from '../api'
 import ActivityAnalysisSheet from '../components/ActivityAnalysis'
@@ -19,7 +20,7 @@ function WeatherChip({ date, w }: { date: string; w: Workout }) {
   return (
     <div style={{ marginTop: 12 }}>
       <span className="chip" title={t('Temperature + dew point = {f} °F', { f: data.sum_f })}>
-        <Icon name="sun" size={14} />{t('{temp} °C · dew point {dew} °C at {hour}h', { temp: Math.round(data.temp), dew: Math.round(data.dew), hour: data.hour })}
+        <Icon name="sun" size={14} />{t('{temp} °C · dew point {dew} °C at {hour}h', { temp: Math.round(temp(data.temp)), dew: Math.round(temp(data.dew)), hour: data.hour })}
       </span>
       {data.too_hot && <div style={{ marginTop: 8 }}><Banner>{t('Extreme heat: run first thing in the morning, on a treadmill, or swap it for an easy run. Drink before and during.')}</Banner></div>}
     </div>
@@ -111,7 +112,7 @@ function WeekStrip({ monday, byDate, sel, onSel }: { monday: string; byDate: Map
             aria-label={`${fmtDate(d, { weekday: 'long', day: 'numeric' })}: ${ws.map((w) => w.title).join(', ') || t('rest')}`}>
             <span className="dname">{dn}</span>
             <span className="dnum">{+d.slice(8)}</span>
-            <span className="dkm num">{runs.length ? `${Math.round(runs.reduce((a, w) => a + (w.distance_km || 0), 0))} km` : ''}{!runs.length && ws.length > 0 && <Icon name={sportIcon(ws[0].sport)} size={14} />}</span>
+            <span className="dkm num">{runs.length ? `${Math.round(dist(runs.reduce((a, w) => a + (w.distance_km || 0), 0)))} ${U.km}` : ''}{!runs.length && ws.length > 0 && <Icon name={sportIcon(ws[0].sport)} size={14} />}</span>
             <span className="bars">
               {ws.map((w) => <span key={w.id} className={w.extra ? 'extra' : ''} style={{ ['--zc' as string]: zoneVar(workoutLevel(w)) }} />)}
             </span>
@@ -144,7 +145,7 @@ function WeeklyReviewCard() {
         }}><Icon name="refresh" size={16} className={busy ? 'spin' : ''} /></button>
       </div>
       <div className="mini-stats" style={{ marginTop: 10 }}>
-        <div><span className="micro">Km</span><b>{f.km}{f.km_plan ? <small> / {f.km_plan}</small> : null}</b></div>
+        <div><span className="micro">{imperial ? 'Mi' : 'Km'}</span><b>{dist(f.km)}{f.km_plan ? <small> / {dist(f.km_plan)}</small> : null}</b></div>
         <div><span className="micro">{t('Sessions')}</span><b>{f.sesiones_plan ? `${f.hechas}/${f.sesiones_plan}` : f.carreras}</b></div>
         <div title={t('Fitness built over the last 6 weeks (CTL)')}><span className="micro">{t('Fitness')}</span><b>{f.carga.ctl_cambio == null ? '–' : f.carga.ctl_cambio > 0.5 ? t('↑ improving') : f.carga.ctl_cambio < -0.5 ? t('↓ dropping') : t('→ stable')}</b></div>
         <div title={t('Last 7 days compared with your usual 4 weeks (ACWR {v})', { v: f.carga.acwr ?? '–' })}><span className="micro">{t('Load vs usual')}</span><b>{f.carga.acwr == null ? '–' : f.carga.acwr > 1.3 ? t('High') : f.carga.acwr >= 0.8 ? t('Normal') : t('Low')}</b></div>
@@ -249,7 +250,7 @@ export default function TodayPage({ plan, reload, go }: { plan: Plan | null | un
               <div className="card today-week">
                 <div className="card-head">
                   <span className="micro">{weekNow ? t('This week') : t('Week 1 of the plan')}</span>
-                  {focusWeek && <span className="small muted num">{focusWeek.done_km} / {focusWeek.planned_km} km</span>}
+                  {focusWeek && <span className="small muted num">{dist(focusWeek.done_km)} / {dist(focusWeek.planned_km)} {U.km}</span>}
                 </div>
                 <WeekStrip monday={monday} byDate={byDate} sel={selDay} onSel={setSel} />
               </div>

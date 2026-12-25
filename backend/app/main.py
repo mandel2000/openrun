@@ -108,7 +108,7 @@ def health(deep: bool = False):
 
 def _me(uid: int | None) -> dict | None:
     u = auth.get_user(uid) if uid else None
-    return {"id": u.id, "username": u.username, "name": u.name, "is_admin": u.is_admin, "lang": u.lang, "is_demo": bool(u.is_demo)} if u else None
+    return {"id": u.id, "username": u.username, "name": u.name, "is_admin": u.is_admin, "lang": u.lang, "units": u.units, "is_demo": bool(u.is_demo)} if u else None
 
 
 class LoginIn(BaseModel):
@@ -264,6 +264,7 @@ def _require_admin() -> None:
 class AccountIn(BaseModel):
     name: str | None = None
     lang: str | None = None
+    units: Literal["metric", "imperial"] | None = None
     current_password: str | None = None
     new_password: str | None = None
 
@@ -304,6 +305,9 @@ def account_put(body: AccountIn, request: Request):
             if body.lang not in i18n.LANGS:
                 raise HTTPException(400, _("Unsupported language"))
             u.lang = body.lang
+            i18n.forget_user(uid)
+        if body.units is not None:
+            u.units = body.units
             i18n.forget_user(uid)
         if body.new_password:
             if u.password_hash and not auth.verify_password(body.current_password or "", u.password_hash):
@@ -854,6 +858,7 @@ def skip(wid: int, s: Session = DB):
     pw.status = "skipped"
     s.add(pw)
     s.commit()
+    S._resync_garmin(s, [pw])  # off the watch too
     return S.workout_dict(pw)
 
 

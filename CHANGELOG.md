@@ -5,6 +5,7 @@ All notable changes to OpenRun are documented here. The format follows [Keep a C
 ## [Unreleased]
 
 ### Added
+- Miles, feet, pounds and °F: *Settings › App › Units* (per account; on by default for new accounts in the United States). Activity splits and race strategy go mile by mile, also on the watch, and the coach and notifications follow. Repeats keep their metres and kilometres, as on a track (#27).
 - Cross-training: swap any run for bike, elliptical, swimming or deep-water running (and back), add easy sessions on days without running when creating a plan, or use it while an injury keeps you from running. Rides and swims synced that day complete the session.
 - When a plan ends, OpenRun shows the result and prepares the next one from your current volume, with recovery weeks first after a race.
 - Perceived effort: rate each run 1–10 in Today or in the activity. If several sessions feel harder than expected, OpenRun proposes four lighter days; paces don't change.
@@ -28,6 +29,7 @@ All notable changes to OpenRun are documented here. The format follows [Keep a C
 - The PostgreSQL driver is included and CI runs the tests on SQLite and PostgreSQL.
 
 ### Fixed
+- Garmin: sessions of past days that were not done, and those left behind by earlier plans, are taken off Garmin Connect every morning; skipping a session removes it at once. Done sessions stay, and only workouts created by OpenRun are touched.
 - PostgreSQL: the first invited user could not register.
 - Half-marathon plans on a low weekly volume build the long run toward 16 km instead of stopping around 10 km, still within +10% per run.
 - A new plan replaces every pending session of the old one (also the changed ones), removes them from the Garmin calendar and keeps the tune-up races already added.

@@ -1,3 +1,4 @@
+import { dist, elev, U } from '../units'
 import { Fragment, useState } from 'react'
 import { api, fmtDate, fmtPace, fmtTime, garminActivityUrl, useApi, VERDICT } from '../api'
 import ActivityAnalysisSheet from '../components/ActivityAnalysis'
@@ -44,10 +45,10 @@ function UploadActivity({ onDone }: { onDone: (msg: string) => void }) {
 export function ActFacts({ a }: { a: Act }) {
   const run = isRun(a)
   const parts: React.ReactNode[] = []
-  if (a.distance_m) parts.push(<span key="d"><b>{(a.distance_m / 1000).toFixed(2)}</b> km</span>)
+  if (a.distance_m) parts.push(<span key="d"><b>{dist(a.distance_m / 1000, 2).toFixed(2)}</b> {U.km}</span>)
   parts.push(<span key="t">{fmtTime(a.duration_s)}</span>)
-  if (run && a.pace_s_km) parts.push(<span key="p">{fmtPace(a.pace_s_km)} /km</span>)
-  if (run && a.elevation_gain) parts.push(<span key="e" title={t('Elevation gain')}>↑ {Math.round(a.elevation_gain)} m</span>)
+  if (run && a.pace_s_km) parts.push(<span key="p">{fmtPace(a.pace_s_km)} /{U.km}</span>)
+  if (run && a.elevation_gain) parts.push(<span key="e" title={t('Elevation gain')}>↑ {elev(Math.round(a.elevation_gain))} {U.m}</span>)
   if (a.avg_hr) parts.push(<span key="h" title={t('Average heart rate')}><Icon name="heart" size={12} /> {Math.round(a.avg_hr)}</span>)
   if (a.feedback?.rpe) parts.push(<span key="r" title={t('Perceived effort, 1 to 10')}>{t('Effort {n}', { n: a.feedback.rpe })}</span>)
   return <div className="meta num act-facts">{parts}</div>
@@ -83,9 +84,9 @@ export default function ActivitiesPage() {
           {list.length > 0 && (
             <div className="mini-stats">
               <div><span className="micro">{t('Activities')}</span><b>{list.length}</b></div>
-              {runs.length > 0 && <div><span className="micro">{t('Distance')}</span><b>{Math.round(km)} <small>km</small></b></div>}
+              {runs.length > 0 && <div><span className="micro">{t('Distance')}</span><b>{Math.round(dist(km))} <small>{U.km}</small></b></div>}
               <div><span className="micro">{t('Time')}</span><b>{Math.round(secs / 3600)} <small>h</small></b></div>
-              {climb > 0 && <div><span className="micro">{t('Elevation gain')}</span><b>{Math.round(climb).toLocaleString()} <small>m</small></b></div>}
+              {climb > 0 && <div><span className="micro">{t('Elevation gain')}</span><b>{elev(Math.round(climb)).toLocaleString()} <small>{U.m}</small></b></div>}
             </div>
           )}
           <div className="card">
@@ -103,7 +104,7 @@ export default function ActivitiesPage() {
                     {first && (
                       <div className="month-head">
                         <h3>{cap(fmtDate(a.date, { month: 'long', year: 'numeric' }))}</h3>
-                        <span className="small muted num">{t('{n} activities', { n: inMonth.length })}{mkm > 0 ? ` · ${Math.round(mkm)} km` : ''}</span>
+                        <span className="small muted num">{t('{n} activities', { n: inMonth.length })}{mkm > 0 ? ` · ${Math.round(dist(mkm))} ${U.km}` : ''}</span>
                       </div>
                     )}
                     <div className={`list-row${run ? ' clickable' : ''}`} onClick={run ? () => setOpen(a) : undefined}

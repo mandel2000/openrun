@@ -16,6 +16,7 @@ LANGS = ("en", "es")
 DEFAULT = os.environ.get("OPENRUN_LANG", "en") if os.environ.get("OPENRUN_LANG") in LANGS else "en"
 _request_lang: ContextVar[str | None] = ContextVar("openrun_lang", default=None)
 _user_lang: dict[int, str | None] = {}  # cache: user id -> lang
+_user_units: dict[int, str | None] = {}
 
 
 def _dict(lang: str) -> dict[str, str]:
@@ -60,11 +61,19 @@ def user_lang(uid: int) -> str | None:
         if not u:
             return None
         _user_lang[uid] = u.lang
+        _user_units[uid] = u.units
     return _user_lang[uid]
+
+
+def user_units(uid: int) -> str | None:
+    """Kept next to the language: both are read on every request."""
+    user_lang(uid)
+    return _user_units.get(uid)
 
 
 def forget_user(uid: int) -> None:
     _user_lang.pop(uid, None)
+    _user_units.pop(uid, None)
 
 
 def lang() -> str:
@@ -86,7 +95,9 @@ def N_(text: str) -> str:
 
 
 def language_name() -> str:
-    return {"es": "Spanish", "en": "English"}[lang()]
+    from .units import for_ai
+
+    return {"es": "Spanish", "en": "English"}[lang()] + for_ai()
 
 
 def all_langs(text: str, **kw) -> set[str]:

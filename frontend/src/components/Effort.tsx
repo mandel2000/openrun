@@ -1,3 +1,4 @@
+import { dist, U } from '../units'
 import { useState } from 'react'
 import { api, useApi } from '../api'
 import { Banner } from '../ui'
@@ -63,7 +64,7 @@ export function EffortCard({ onChanged }: { onChanged: () => void }) {
     <div className="card">
       {data.ask && (
         <>
-          <div className="small text-2" style={{ marginBottom: 8 }}>{data.ask.name || t('Running')} · {data.ask.km} km</div>
+          <div className="small text-2" style={{ marginBottom: 8 }}>{data.ask.name || t('Running')} · {dist(data.ask.km)} {U.km}</div>
           <EffortScale key={data.ask.id} activityId={data.ask.id} onSaved={(r) => { setData(r); if (!r.proposal) setMsg(t('Saved. It helps to adjust your plan.')) }} />
         </>
       )}
