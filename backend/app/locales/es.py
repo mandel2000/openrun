@@ -27,7 +27,6 @@ ES = {
     "Notifications unavailable: {e}": "Notificaciones no disponibles: {e}",
     "Could not download the Garmin data: {e}": "No se pudieron descargar los datos de Garmin: {e}",
     "Could not read the Garmin laps: {e}": "No se pudieron leer las vueltas de Garmin: {e}",
-    "Garmin login failed: {e}": "Login Garmin falló: {e}",
     "Sync failed: {e}": "Sync falló: {e}",
     "Unsupported format: {name}": "Formato no soportado: {name}",
     "Cannot find {host}": "No se encuentra {host}",

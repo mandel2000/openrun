@@ -1001,8 +1001,8 @@ class MfaIn(BaseModel):
 
 
 @app.get("/api/garmin/status")
-def garmin_status(s: Session = DB):
-    return {**garmin.status(), "last_sync": S.meta_get(s, "garmin_metrics").get("synced_at")}
+def garmin_status(retry: bool = False, s: Session = DB):
+    return {**garmin.status(retry), "last_sync": S.meta_get(s, "garmin_metrics").get("synced_at")}
 
 
 @app.post("/api/garmin/login")

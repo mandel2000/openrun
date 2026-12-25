@@ -11,6 +11,7 @@ import datetime as dt
 import logging
 import os
 import re
+import time
 from contextlib import nullcontext
 from pathlib import Path
 from threading import RLock
@@ -103,22 +104,24 @@ def workout_to_garmin(workout: dict) -> dict:
 # Garmin throttles per IP: every user of this server shares it. After a 429 the scheduler
 # backs off for a while instead of hammering the API (which can lead to longer blocks).
 COOLDOWN_S = 30 * 60
+RESTORE_RETRY_S = 60
 _cooldown = {"until": 0.0}
 
 
 def is_rate_limit(e: BaseException) -> bool:
+    cause = e.__cause__  # the library wraps a 429 while loading the profile in an authentication error
+    if cause is not None and cause is not e and is_rate_limit(cause):
+        return True
     return type(e).__name__ == "GarminConnectTooManyRequestsError" or "429" in str(e) or "too many requests" in str(e).lower()
 
 
 def note_error(e: BaseException) -> None:
-    import time
     if is_rate_limit(e):
         _cooldown["until"] = time.time() + COOLDOWN_S
         log.warning("garmin rate limit hit: pausing automatic syncs for %s min", COOLDOWN_S // 60)
 
 
 def cooling_down() -> bool:
-    import time
     return time.time() < _cooldown["until"]
 
 
@@ -149,7 +152,7 @@ def _failure_kind(error: BaseException) -> str:
             status = getattr(getattr(error, "response", None), "status_code", None)
             if status in (401, 403):
                 return "reconnect_required"
-            if status == 429:
+            if status in (427, 429):  # Garmin's sign-in also uses 427 to block
                 return "rate_limit"
             return "unavailable"
         if isinstance(error, OSError):
@@ -180,6 +183,9 @@ class GarminService:
         # Serialize only auth transitions, not workout/data traffic. Network completion
         # cannot publish an older login after logout or a newer MFA/login attempt.
         self._auth_lock = RLock()
+        # Last failed restoration: (monotonic time, error). Every page load asks for the
+        # status, and each attempt costs Garmin several requests.
+        self._failed: tuple[float, BaseException] | None = None
 
     # --- auth
     def _new(self, email=None, password=None):
@@ -189,7 +195,14 @@ class GarminService:
     def _connected(self) -> dict:
         return {"connected": True, "state": "connected", "name": getattr(self._client, "full_name", None)}
 
-    def status(self) -> dict:
+    @staticmethod
+    def _unavailable(e: BaseException) -> dict:
+        state = "reconnect_required" if _failure_kind(e) == "reconnect_required" else "unavailable"
+        return {"connected": False, "state": state, "error": auth_error_message(e)}
+
+    def status(self, retry: bool = False) -> dict:
+        """Connection state. Restores the saved session if needed; after a failure it waits
+        RESTORE_RETRY_S (or the server-wide 429 pause) before asking Garmin again, unless `retry`."""
         with self._auth_lock:
             try:
                 # Polling must neither restore the old account nor cancel a fresh
@@ -202,12 +215,19 @@ class GarminService:
                     (self.token_dir / "garmin_tokens.json").stat()
                 except FileNotFoundError:
                     return {"connected": False, "state": "disconnected"}
+                if not retry:
+                    if self._failed and time.monotonic() - self._failed[0] < RESTORE_RETRY_S:
+                        return self._unavailable(self._failed[1])
+                    if cooling_down():
+                        from garminconnect import GarminConnectTooManyRequestsError
+                        return self._unavailable(GarminConnectTooManyRequestsError("cooling down"))
                 self.client()
                 return self._connected()
             except Exception as e:  # noqa: BLE001 - restoration never destroys the saved session
                 log.warning("Garmin session restoration failed (%s)", type(e).__name__)
-                state = "reconnect_required" if _failure_kind(e) == "reconnect_required" else "unavailable"
-                return {"connected": False, "state": state, "error": auth_error_message(e)}
+                note_error(e)
+                self._failed = (time.monotonic(), e)
+                return self._unavailable(e)
 
     def login(self, email: str, password: str) -> dict:
         with self._auth_lock:
@@ -230,25 +250,33 @@ class GarminService:
     def _persist(self, g) -> None:
         try:
             self.token_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-            # The library suppresses chmod errors; enforce directory protection before
-            # its atomic, owner-only file writer can replace the previous session.
-            self.token_dir.chmod(0o700)
+            try:
+                self.token_dir.chmod(0o700)
+            except OSError as e:  # some mounted volumes don't allow it; the file itself is written 0600
+                log.warning("could not protect the Garmin token folder (%s)", type(e).__name__)
             g.client.dump(str(self.token_dir))
         except Exception as e:  # noqa: BLE001
             log.warning("Garmin token persistence failed (%s)", type(e).__name__)
             raise GarminError(_("Could not save the Garmin session. Check that the data directory is writable by the container user and has free space.")) from e
 
-    def _activate(self, g) -> None:
+    def _activate(self, g, restored: bool = False) -> None:
         previous = self._client
         # An old data request may still refresh its tokens: serialize that writer
         # with replacement, then detach its persistence target before releasing it.
         with previous.client._token_lock if previous else nullcontext():
-            self._persist(g)
+            try:
+                self._persist(g)
+            except GarminError:
+                # A new login must reach the disk. A restored one is already there, and it
+                # still works on a read-only folder (the reason is in the log).
+                if not restored:
+                    raise
             if previous:
                 previous.client._tokenstore_path = None
             # dump() alone does not set this target in garminconnect 0.3.20.
             g.client._tokenstore_path = str(self.token_dir)
             self._client = g
+            self._failed = None
             # Only explicit login/MFA/logout owns challenge lifetime. A lazy data
             # request may restore the old client while a new login awaits MFA.
 
@@ -274,6 +302,7 @@ class GarminService:
             previous = self._client
             self._client = None
             self._pending_mfa = None
+            self._failed = None
             with previous.client._token_lock if previous else nullcontext():
                 if previous:
                     # Do not call Garmin.logout(): its environment fallback could
@@ -286,6 +315,8 @@ class GarminService:
                     raise GarminError(_("Could not remove the saved Garmin session. Check that the data directory is writable, then retry Disconnect.")) from e
 
     def client(self):
+        if (ready := self._client) is not None:
+            return ready  # requests on a working session don't wait for somebody signing in
         with self._auth_lock:
             if self._client is None:
                 try:
@@ -300,7 +331,7 @@ class GarminService:
                 if g.client.di_refresh_token and g.client._token_expires_soon():
                     g.client._refresh_session()
                 g._load_profile_and_settings()
-                self._activate(g)
+                self._activate(g, restored=True)
             return self._client
 
     # --- workouts
@@ -499,7 +530,10 @@ class _PerUser:
 
     def forget(self, uid: int) -> None:
         svc = self.for_user(uid)
-        svc._client = None
+        with svc._auth_lock:
+            if svc._client:  # a request still running must not write the tokens back
+                svc._client.client._tokenstore_path = None
+            svc._client = svc._pending_mfa = None
         import shutil
         if uid != 1:
             shutil.rmtree(svc.token_dir, ignore_errors=True)

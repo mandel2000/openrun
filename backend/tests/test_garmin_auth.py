@@ -26,6 +26,7 @@ from app.integrations.garmin import GarminError, GarminService
 @pytest.fixture
 def network(monkeypatch):
     calls = []
+    monkeypatch.setattr(module, "_cooldown", {"until": 0.0})
 
     def credential(client, email, password):
         calls.append(email)
@@ -382,7 +383,8 @@ def test_api_recovery_states_and_reset(api_client, monkeypatch):
     assert response.json()["state"] == "unavailable"
     assert "sensitive-diagnostic" not in response.text
     monkeypatch.setattr(Client, "connectapi", lambda *a, **kw: (_ for _ in ()).throw(GarminConnectAuthenticationError("sensitive-diagnostic")))
-    assert client.get("/api/garmin/status").json()["state"] == "reconnect_required"
+    assert client.get("/api/garmin/status").json()["state"] == "unavailable"  # remembered, Garmin is not asked again
+    assert client.get("/api/garmin/status?retry=true").json()["state"] == "reconnect_required"
     assert client.post("/api/garmin/logout").status_code == 200
     assert client.get("/api/garmin/status").json()["state"] == "disconnected"
 
@@ -455,3 +457,77 @@ def test_api_status_reports_whether_mfa_is_retryable(api_client, monkeypatch, fa
     assert not status["connected"]
     if failure != "code":
         assert status["state"] == "disconnected"
+
+
+def count_requests(monkeypatch, error):
+    asked = []
+
+    def fail(*a, **kw):
+        asked.append(1)
+        raise error
+    monkeypatch.setattr(Client, "connectapi", fail)
+    monkeypatch.setattr("garminconnect.time.sleep", lambda _: None)
+    return asked
+
+
+def test_failed_restore_is_not_repeated_on_every_page_load(tmp_path, network, monkeypatch):
+    seed(tmp_path)
+    working = Client.connectapi
+    asked = count_requests(monkeypatch, GarminConnectConnectionError("network"))
+    g = GarminService(tmp_path)
+    first = g.status()
+    n = len(asked)
+    assert n and first["state"] == "unavailable"
+    assert g.status() == first and len(asked) == n
+    g.status(retry=True)
+    assert len(asked) == 2 * n
+    monkeypatch.setattr(Client, "connectapi", working)
+    monkeypatch.setattr(module, "RESTORE_RETRY_S", 0)  # the wait is over: it recovers by itself
+    assert g.status()["connected"]
+
+
+def test_rate_limit_on_restore_pauses_garmin_for_everyone(tmp_path, network, monkeypatch):
+    seed(tmp_path / "a")
+    seed(tmp_path / "b")
+    asked = count_requests(monkeypatch, GarminConnectTooManyRequestsError("throttled"))
+    assert "limiting" in GarminService(tmp_path / "a").status()["error"]
+    assert module.cooling_down()  # also when the library wraps the 429 in an authentication error
+    n = len(asked)
+    other = GarminService(tmp_path / "b").status()
+    assert other["state"] == "unavailable" and "limiting" in other["error"] and len(asked) == n
+
+
+@pytest.mark.parametrize("method", ["chmod", "dump"])
+def test_restore_works_when_the_folder_cannot_be_changed(tmp_path, network, monkeypatch, method):
+    """Mounted volumes that refuse chmod, or read-only ones, worked before: a restart must not disconnect them."""
+    seed(tmp_path)
+    monkeypatch.setattr(type(tmp_path) if method == "chmod" else Client, method, lambda *a, **kw: (_ for _ in ()).throw(PermissionError("denied")))
+    g = GarminService(tmp_path)
+    assert g.status()["connected"]
+    if method == "chmod":
+        assert g.login("fresh@example.invalid", "synthetic-password")["connected"]
+
+
+def test_requests_do_not_wait_for_a_login_in_progress(tmp_path, network):
+    g = seed(tmp_path)
+    with ThreadPoolExecutor(1) as pool, g._auth_lock:
+        assert pool.submit(g.client).result(timeout=2) is g._client
+
+
+def test_deleted_account_tokens_do_not_come_back(tmp_path, network, monkeypatch):
+    monkeypatch.setattr(module, "TOKEN_DIR", tmp_path)
+    users = module._PerUser()
+    b = seed(users.for_user(2).token_dir)
+    users._services[2] = b
+    running = b.client().client
+    users.forget(2)
+    running._persist_tokens()
+    assert not (tmp_path / "users" / "2").exists()
+
+
+def test_sign_in_block_427_is_a_rate_limit():
+    response = Response()
+    response.status_code = 427
+    e = GarminConnectConnectionError("blocked")
+    e.response = response
+    assert module._failure_kind(e) == "rate_limit"

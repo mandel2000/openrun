@@ -64,7 +64,7 @@ export function GarminCard({ onChange, onAuthChange = onChange, demo }: { onChan
       const result = await fn()
       setPw(''); setCode('')
       setReconnecting(false)
-      if (result.needs_mfa) setSt((previous) => ({ ...previous, ...result }))
+      if (result.needs_mfa) setSt((previous) => ({ ...previous, ...result, error: undefined }))
       else setSt((previous) => ({ last_sync: previous?.last_sync, ...result }))
     } catch (e) {
       setPw(''); setCode('')
@@ -92,8 +92,8 @@ export function GarminCard({ onChange, onAuthChange = onChange, demo }: { onChan
       <ConnHead icon="watch" title="Garmin Connect" status={st ? label : null} tone={st?.connected ? 'good' : 'warn'} />
       {st?.error && <div style={{ marginTop: 12 }}><Banner tone="bad">{st.error}</Banner></div>}
       {(recovery || st?.needs_mfa) && <div className="row" style={{ marginTop: 12 }}>
-        {!st?.needs_mfa && <button className="btn" disabled={busy} onClick={() => go(() => api.get<GStatus>('/api/garmin/status'))}><Icon name="refresh" />{t('Retry saved session')}</button>}
-        <button className="btn" disabled={busy} onClick={() => { setReconnecting(true); setSt((previous) => previous ? { ...previous, needs_mfa: false } : previous); setCode(''); setMsg(null) }}>{t('Reconnect with credentials')}</button>
+        {!st?.needs_mfa && <button className="btn" disabled={busy} onClick={() => go(() => api.get<GStatus>('/api/garmin/status?retry=true'))}><Icon name="refresh" />{t('Retry')}</button>}
+        {!reconnecting && <button className={`btn ${st?.state === 'reconnect_required' ? 'btn-primary' : ''}`} disabled={busy} onClick={() => { setReconnecting(true); setSt((previous) => previous ? { ...previous, needs_mfa: false } : previous); setCode(''); setMsg(null) }}>{t('Reconnect')}</button>}
         <button className="btn btn-ghost" disabled={busy} onClick={disconnect}>{t('Disconnect')}</button>
       </div>}
       <div style={{ marginTop: 12 }}>
@@ -135,7 +135,7 @@ export function GarminCard({ onChange, onAuthChange = onChange, demo }: { onChan
                 <input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="off" data-1p-ignore data-lpignore="true" required />
               </label>
             </div>
-            <button className="btn btn-primary" style={{ marginTop: 12 }} disabled={busy}>{busy ? t('Connecting…') : reconnecting ? t('Reconnect with credentials') : t('Connect')}</button>
+            <button className="btn btn-primary" style={{ marginTop: 12 }} disabled={busy}>{busy ? t('Connecting…') : reconnecting ? t('Reconnect') : t('Connect')}</button>
           </form>
         )}
       </div>

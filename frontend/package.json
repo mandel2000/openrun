@@ -9,7 +9,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "i18n:check": "node scripts/check-i18n.mjs",
-    "test:garmin-auth": "node --test scripts/test-garmin-auth.mjs"
+    "test": "node --test scripts/test-*.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.0",
