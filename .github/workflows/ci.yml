@@ -14,6 +14,12 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: openrun, POSTGRES_PASSWORD: openrun, POSTGRES_DB: openrun }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U openrun" --health-interval 3s --health-timeout 3s --health-retries 10
     defaults:
       run:
         working-directory: backend
@@ -22,13 +28,19 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-          cache: pip
-          cache-dependency-path: backend/requirements.txt
-      - run: pip install -r requirements.txt
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --locked
       - name: Lint (ruff)
-        run: ruff check .
+        run: uv run --no-sync ruff check .
       - name: Tests
-        run: python -m pytest -q
+        run: uv run --no-sync pytest -q
+      - name: Tests on PostgreSQL
+        run: uv run --no-sync pytest -q
+        env:
+          OPENRUN_DATABASE_URL: postgresql+psycopg://openrun:openrun@localhost:5432/openrun
 
   frontend:
     runs-on: ubuntu-latest

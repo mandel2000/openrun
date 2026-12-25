@@ -4,10 +4,10 @@ import tempfile
 
 os.environ.setdefault("OPENRUN_DB", os.path.join(tempfile.mkdtemp(), "rr.db"))
 
-from sqlmodel import Session  # noqa: E402
+from sqlmodel import Session, select
 
 from app import services as S  # noqa: E402
-from app.db import engine, init_db  # noqa: E402
+from app.db import PlannedWorkout, engine, init_db
 from app.integrations import orycron  # noqa: E402
 from app.training import records as R  # noqa: E402
 
@@ -63,6 +63,28 @@ def test_b_race_mini_taper_and_restore():
         S.delete_race(s, r["id"])
         after = {w["id"]: (w["title"], w["status"]) for w in S.list_workouts(s, "2027-02-08", "2027-02-28")}
         assert after == before
+
+
+def test_new_plan_replaces_changed_sessions_and_keeps_tune_up_races(monkeypatch):
+    init_db()
+    gone = []
+    monkeypatch.setattr(S.garmin, "delete_workout", lambda i: gone.append(i))
+    req = {"goal": "10k", "start_date": "2027-02-01", "days_per_week": 4, "long_run_day": 6, "current_weekly_km": 35, "weeks": 10}
+    with Session(engine) as s:
+        S.update_athlete(s, vdot=44)
+        old = S.create_plan(s, req)["id"]
+        r = S.add_race(s, "Tune-up", "2027-02-21", 5000, "B")
+        pw = s.exec(select(PlannedWorkout).where(PlannedWorkout.plan_id == old, PlannedWorkout.date >= "2027-03-01")).first()
+        pw.status, pw.garmin_workout_id = "modified", "g1"
+        s.add(pw)
+        s.commit()
+        new = S.create_plan(s, {**req, "goal": "half", "weeks": 12})
+        assert gone == ["g1"]
+        rows = s.exec(select(PlannedWorkout).where(PlannedWorkout.plan_id.in_([old, new["id"]]), PlannedWorkout.status.in_(["planned", "modified"]))).all()
+        assert rows and {x.plan_id for x in rows} == {new["id"]}  # nothing left from the old plan
+        day = [x for x in S.list_workouts(s, "2027-02-21", "2027-02-21") if x["status"] != "skipped" and x["sport"] == "running"]
+        assert [x.get("race_id") for x in day] == [r["id"]]
+        S.delete_race(s, r["id"])
 
 
 def test_orycron_parsers():

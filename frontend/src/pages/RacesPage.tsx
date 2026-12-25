@@ -1,9 +1,11 @@
-import { useState } from 'react'
+import { dist, toKm, U } from '../units'
+import { lazy, Suspense, useState } from 'react'
 import { api, fmtDate, fmtKm, fmtTime, iso, useApi, type Plan, type Race } from '../api'
 import { Banner, Empty, Icon, Segmented, Sheet, Skeleton } from '../ui'
 import { PlanForm, planPrefs } from './PlanPage'
-import RaceStrategy from '../components/RaceStrategy'
 import { t } from '../i18n'
+
+const RaceStrategy = lazy(() => import('../components/RaceStrategy'))
 
 type CalItem = { external_id: string; name: string; date: string | null; status: string; url: string; running: boolean }
 type CalEvent = { external_id: string; url: string; date: string | null; time: string | null; location: string | null; price: string | null; route: string | null; distances_km: number[] }
@@ -44,7 +46,7 @@ function AddRaceSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (r: 
     try {
       const e = await api.get<CalEvent>(`/api/race-calendar/${it.external_id.split(':')[1]}`)
       setEv(e)
-      setForm((f) => ({ ...f, km: e.distances_km[0] ? String(e.distances_km[0]) : '', location: e.location ?? '' }))
+      setForm((f) => ({ ...f, km: e.distances_km[0] ? String(dist(e.distances_km[0], 3)) : '', location: e.location ?? '' }))
     } catch (e) { setErr((e as Error).message) }
   }
   const save = async () => {
@@ -52,7 +54,7 @@ function AddRaceSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (r: 
     setErr(null)
     try {
       const r = await api.post<AddResult>('/api/races', {
-        name: form.name, date: form.date, distance_m: form.km ? Math.round(+form.km * 1000) : undefined, priority: form.priority,
+        name: form.name, date: form.date, distance_m: form.km ? Math.round(toKm(+form.km) * 1000) : undefined, priority: form.priority,
         location: form.location || undefined, goal_time: form.goal_time || undefined,
         ...(sel ? { url: sel.url, source: 'orycron', external_id: sel.external_id } : { source: 'manual' }),
       })
@@ -106,7 +108,7 @@ function AddRaceSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (r: 
           {ev && ev.distances_km.length > 1 && (
             <div className="row" style={{ marginTop: 10 }}>
               <span className="small muted">{t('Distances')}:</span>
-              {ev.distances_km.map((k) => <button key={k} className={`btn btn-sm ${+form.km === k ? 'btn-primary' : ''}`} onClick={() => set('km', String(k))}>{k} km</button>)}
+              {ev.distances_km.map((k) => <button key={k} className={`btn btn-sm ${+form.km === dist(k, 3) ? 'btn-primary' : ''}`} onClick={() => set('km', String(dist(k, 3)))}>{dist(k)} {U.km}</button>)}
             </div>
           )}
           <div style={{ marginTop: 14 }}>
@@ -193,7 +195,7 @@ export default function RacesPage({ plan, reload }: { plan: Plan | null; reload:
   const past = (data ?? []).filter((r) => r.days_to_go < 0).reverse()
   const planWeek = (d: string) => plan?.weeks.find((w) => w.start <= d && d <= w.end)?.index
 
-  if (strategy) return <RaceStrategy race={strategy} onBack={() => { setStrategy(null); if (window.location.hash.includes('/')) window.location.hash = 'carreras' }} />
+  if (strategy) return <Suspense fallback={<Skeleton h={320} />}><RaceStrategy race={strategy} onBack={() => { setStrategy(null); if (window.location.hash.includes('/')) window.location.hash = 'carreras' }} /></Suspense>
   return (
     <div className="stack">
       <div className="row spread">
@@ -251,7 +253,7 @@ export default function RacesPage({ plan, reload }: { plan: Plan | null; reload:
         <Sheet title={t('Plan for {name}', { name: planFor.name })} onClose={() => setPlanFor(null)} labelledBy="pf-title">
           <Banner tone="info">{t('This replaces your active plan')}{plan ? ` (“${plan.name}”)` : ''}.</Banner>
           <div style={{ marginTop: 12 }}>
-            <PlanForm initial={{ ...planPrefs(plan), goal: goalFor(planFor.distance_m), race_date: planFor.date }} onCreated={() => { setPlanFor(null); changed() }} onCancel={() => setPlanFor(null)} />
+            <PlanForm bare initial={{ ...planPrefs(plan), goal: goalFor(planFor.distance_m), race_date: planFor.date }} onCreated={() => { setPlanFor(null); changed() }} onCancel={() => setPlanFor(null)} />
           </div>
         </Sheet>
       )}

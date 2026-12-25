@@ -36,7 +36,7 @@ CENTER = (40.4153, -3.6845)  # a park loop; any city works
 HR_BY_ZONE = {"recovery": 132, "easy": 140, "long": 143, "marathon": 155, "half": 160, "threshold": 166,
               "ten_k": 170, "five_k": 174, "interval": 176, "repetition": 178}
 # Non-GET requests a demo session may not make: Garmin, AI chat, account, uploads, notifications.
-BLOCKED = ("/api/garmin", "/api/chat", "/api/account/token", "/api/push", "/api/import", "/api/wellness/import",
+BLOCKED = ("/api/garmin", "/api/intervals", "/api/chat", "/api/account/token", "/api/push", "/api/import", "/api/wellness/import",
            "/api/users", "/api/athlete/race-result")
 _ids: set[int] = set()
 
@@ -209,14 +209,14 @@ def _wellness(s: Session, today: dt.date, rng: random.Random) -> None:
 
 
 def _leaf_steps(steps: list[dict]):
-    """(step, index) with repeats expanded; index is the pre-order numbering of analysis.step_index_map
+    """(step, index) with repeats expanded; index is the numbering of analysis.step_index_map
     (all repetitions of a step share it, as on a Garmin watch)."""
     index: dict[int, int] = {}
 
     def number(items: list[dict]) -> None:
         for st in items:
-            index[id(st)] = len(index)
             number((st.get("steps") or []) if st.get("kind") == "repeat" else [])
+            index[id(st)] = len(index)
 
     def expand(items: list[dict]):
         for st in items:

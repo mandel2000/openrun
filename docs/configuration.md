@@ -40,7 +40,7 @@ OpenRun is configured with environment variables. Copy [`.env.example`](../.env.
 |---|---|---|
 | `OPENRUN_DATA` | `~/.openrun` (`/data` in the image) | Data folder: secret key, VAPID key, backups. |
 | `OPENRUN_DB` | `<data>/openrun.db` | SQLite database file. |
-| `OPENRUN_DATABASE_URL` | – | External database instead of SQLite, e.g. `postgresql+psycopg://user:pass@host:5432/openrun` (install the driver). |
+| `OPENRUN_DATABASE_URL` | – | External database instead of SQLite, e.g. `postgresql+psycopg://user:pass@host:5432/openrun` (driver included). |
 | `OPENRUN_GARMIN_TOKENS` | `<data>/garmin` | Garmin session tokens. |
 | `OPENRUN_SCHEDULER` | `1` | `0` disables the background scheduler (daily routine, intraday sync, backups). |
 | `OPENRUN_VAPID_SUB` | `mailto:openrun@users.noreply.github.com` | Contact sent to the browser push services. |

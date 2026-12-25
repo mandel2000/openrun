@@ -144,8 +144,12 @@ TOOLS: list[dict[str, Any]] = [
          "strength_days": {"type": "array", "items": {"type": "integer"}, "description": "Weekdays for strength (with include_strength)"},
          "current_weekly_km": {"type": "number"}, "longest_recent_run_km": {"type": "number"},
          "level": {"type": "string", "enum": ["beginner", "intermediate", "advanced"]},
+         "effort": {"type": "string", "enum": ["easy", "medium", "demanding"], "description": "How much the plan asks for (volume, hard sessions, reps); paces don't change. Default medium"},
          "recent_race_distance": {"type": "string", "enum": list(RACE_DISTANCES_M)}, "recent_race_time": {"type": "string"},
-         "goal_time": {"type": "string"}, "include_strength": {"type": "boolean"}},
+         "goal_time": {"type": "string"}, "include_strength": {"type": "boolean"},
+         "cross_days": {"type": "array", "items": {"type": "integer"}, "description": "weekdays 0=Mon..6=Sun with easy cross-training (not running days)"},
+         "cross_sport": {"type": "string", "enum": ["bike", "elliptical", "swim", "aqua"]},
+         "recovery_from": {"type": "string", "enum": ["5k", "10k", "half", "marathon"], "description": "race just finished: starts with recovery weeks"}},
          "required": ["goal", "days_per_week", "current_weekly_km", "level"]}},
     {"name": "adapt_today_to_readiness", "description": "Adjusts today's workout to readiness (HRV/HR/sleep).",
      "input_schema": {"type": "object", "properties": {}}},
@@ -191,7 +195,7 @@ def run_tool(s: Session, name: str, args: dict) -> Any:
         tl = S.training_load(s, 28)
         return {"series": tl["series"], "fitness_estimate_from_hr": S.fitness_estimate(s)}
     if name == "calculate_vdot":
-        v = vdot_from_race(RACE_DISTANCES_M[args["distance"]], parse_time(args["time"]))
+        v = vdot_from_race(RACE_DISTANCES_M[args["distance"]], parse_time(args["time"], RACE_DISTANCES_M[args["distance"]]))
         out = {"vdot": round(v, 1), "paces": training_paces(v).as_dict(), "predictions": race_predictions(v)}
         if args.get("save"):
             out["recalibration"] = S.recalibrate_paces(s, v, f"{args['distance']} {args['time']}")
@@ -346,6 +350,10 @@ def context_snapshot(s: Session) -> str:
         r = S.readiness_today(s)
         return {k: r.get(k) for k in ("status", "reasons", "hrv_7d", "swc_low", "swc_high")}
 
+    def pain():
+        p = S.pain_view(s)
+        return {"zona": p["area_name"], "nivel_0_10": p["level"], "desde": p["since"], "medida": p["action"]} if p["active"] else None
+
     def load():
         series = S.training_load(s, 28)["series"]
         last = series[-1] if series else {}
@@ -356,7 +364,7 @@ def context_snapshot(s: Session) -> str:
         for a in S.recent_activities(s, 14)[:8]:
             out.append({"fecha": a["date"], "nombre": (a.get("name") or "")[:40], "deporte": a.get("sport"), "km": round((a.get("distance_m") or 0) / 1000, 1),
                         "ritmo": f"{int(a['pace_s_km'] // 60)}:{int(a['pace_s_km'] % 60):02d}" if a.get("pace_s_km") else None,
-                        "fc": a.get("avg_hr"), "analisis": (a.get("analysis") or {}).get("verdict")})
+                        "fc": a.get("avg_hr"), "analisis": (a.get("analysis") or {}).get("verdict"), "rpe": (a.get("feedback") or {}).get("rpe")})
         return out
 
     def records():
@@ -373,7 +381,7 @@ def context_snapshot(s: Session) -> str:
         return [{"id": r["id"], "nombre": r["name"], "fecha": r["date"], "km": round(r["distance_m"] / 1000, 1) if r.get("distance_m") else None,
                  "prioridad": r["priority"]} for r in S.list_races(s) if r["days_to_go"] >= 0]
 
-    for key, fn in (("atleta", athlete), ("plan", plan), ("proximos_entrenos", next_days), ("readiness", readiness),
+    for key, fn in (("atleta", athlete), ("plan", plan), ("proximos_entrenos", next_days), ("readiness", readiness), ("dolor", pain),
                     ("carga", load), ("actividades_14d", activities), ("records", records), ("predicciones", predictions),
                     ("carreras", races)):
         part(key, fn)

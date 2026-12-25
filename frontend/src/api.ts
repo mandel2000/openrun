@@ -1,3 +1,4 @@
+import { dist, imperial, localizeUnits, perUnit, U } from './units'
 import { useCallback, useEffect, useState } from 'react'
 import { getLang, locale, t } from './i18n'
 
@@ -42,10 +43,15 @@ export type Workout = {
   phase: string
   distance_km: number
   duration_min: number
-  sport: 'running' | 'strength'
+  sport: 'running' | 'strength' | CrossSport
   exercises?: { name: string; sets: number; reps: string; rest_s: number; cue: string; load?: string }[]
   swapped_from?: string
 }
+
+export type CrossSport = 'bike' | 'elliptical' | 'swim' | 'aqua'
+export const CROSS_LABEL: Record<CrossSport, string> = { bike: t('Bike'), elliptical: t('Elliptical'), swim: t('Swim'), aqua: t('Deep-water running') }
+export const isCross = (sport: string): sport is CrossSport => sport in CROSS_LABEL
+export const sportIcon = (sport: string) => (sport === 'strength' ? 'dumbbell' : sport === 'bike' || sport === 'elliptical' ? 'bike' : sport === 'swim' || sport === 'aqua' ? 'waves' : 'activity')
 
 export type PlanWeek = {
   index: number
@@ -72,6 +78,7 @@ export type Plan = {
   race_date: string | null
   goal_time: string | null
   level?: string
+  effort?: Effort
   vdot_start: number
   vdot_goal: number | null
   paces_start: Record<string, PaceRange | number>
@@ -83,6 +90,8 @@ export type Plan = {
   run_days?: number[]
   long_run_day?: number
   strength_days?: number[] | null
+  cross_days?: number[] | null
+  cross_sport?: CrossSport | null
   max_weekly_km?: number | null
   hills?: boolean
 }
@@ -105,7 +114,15 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
     init.body = JSON.stringify(body)
     init.headers = { 'Accept-Language': getLang(), 'Content-Type': 'application/json' }
   }
-  const r = await fetch(url, init)
+  let r: Response
+  try {
+    r = await fetch(url, init)
+  } catch {
+    window.dispatchEvent(new CustomEvent('openrun:offline', { detail: true }))
+    throw new Error(t('No connection. Try again when you are online.'))
+  }
+  // the service worker marks the answers it takes from the offline copy
+  window.dispatchEvent(new CustomEvent('openrun:offline', { detail: r.headers.has('X-OpenRun-Offline') }))
   if (r.status === 401 && !url.startsWith('/api/auth')) window.dispatchEvent(new Event('openrun:auth'))
   if (!r.ok) {
     let msg = r.statusText
@@ -116,19 +133,49 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
     }
     throw new Error(typeof msg === 'string' ? msg : JSON.stringify(msg))
   }
-  return r.json() as Promise<T>
+  return localizeUnits(await r.json() as T)
+}
+
+// Last answer of each GET in this session: pages show it at once and refresh it in the background.
+const seen = new Map<string, unknown>()
+const flying = new Map<string, Promise<unknown>>()
+
+/** Forget everything (another account signs in, or the session ended). */
+export const clearCache = () => { seen.clear(); flying.clear() }
+window.addEventListener('openrun:auth', clearCache)
+
+function get<T>(u: string): Promise<T> {
+  const same = flying.get(u) // two components asking for the same thing at once share one request
+  if (same) return same as Promise<T>
+  const p: Promise<T> = req<T>('GET', u)
+    .then((d) => { if (flying.get(u) === p) seen.set(u, d); return d })
+    .finally(() => { if (flying.get(u) === p) flying.delete(u) })
+  flying.set(u, p)
+  return p
+}
+
+/** Changes: a GET that left before this must not be shared with (or saved for) one made after it. */
+async function send<T>(method: string, u: string, b?: unknown): Promise<T> {
+  flying.clear()
+  try { return await req<T>(method, u, b) } finally { flying.clear() }
 }
 
 export const api = {
-  get: <T,>(u: string) => req<T>('GET', u),
-  post: <T,>(u: string, b?: unknown) => req<T>('POST', u, b ?? {}),
-  put: <T,>(u: string, b?: unknown) => req<T>('PUT', u, b),
-  del: <T,>(u: string) => req<T>('DELETE', u),
+  get,
+  post: <T,>(u: string, b?: unknown) => send<T>('POST', u, b ?? {}),
+  put: <T,>(u: string, b?: unknown) => send<T>('PUT', u, b),
+  del: <T,>(u: string) => send<T>('DELETE', u),
 }
 
+/** How much a plan (or a swapped session) asks for. Paces are the same in the three modes. */
+export type Effort = 'easy' | 'medium' | 'demanding'
+export const EFFORT_LABEL: Record<Effort, string> = { easy: t('Gentle'), medium: t('Medium'), demanding: t('Demanding') }
+export const EFFORTS = Object.entries(EFFORT_LABEL) as [Effort, string][]
+
+/** Seconds per km → "5:30" per km or per mile; the suffix is `/${U.km}`. */
 export const fmtPace = (s?: number | null) => {
   if (!s) return ''
-  const r = Math.round(s)
+  const r = Math.round(perUnit(s))
   return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')}`
 }
 
@@ -144,7 +191,7 @@ export const iso = (d: Date) => {
 
 export const DAY_NAMES = [t('Mon'), t('Tue'), t('Wed'), t('Thu'), t('Fri'), t('Sat'), t('Sun')]
 
-export const PHASE_LABEL: Record<string, string> = { base: t('Base'), build: t('Build'), peak: t('Peak'), taper: t('Taper'), race: t('Race') }
+export const PHASE_LABEL: Record<string, string> = { base: t('Base'), build: t('Build'), peak: t('Peak'), taper: t('Taper'), race: t('Race'), recovery: t('Recovery') }
 export const STATUS_LABEL: Record<string, string> = { planned: t('Planned'), done: t('Done'), skipped: t('Skipped'), modified: t('Adjusted') }
 export const DIST_LABEL: Record<string, string> = { '1k': '1K', mile: t('Mile'), '5k': '5K', '10k': '10K', half: t('Half marathon'), marathon: t('Marathon') }
 
@@ -176,15 +223,18 @@ export const garminActivityUrl = (externalId?: string | null) =>
   externalId?.startsWith('garmin:') ? `https://connect.garmin.com/modern/activity/${externalId.slice(7)}` : null
 
 export function useApi<T>(url: string | null) {
-  const [data, setData] = useState<T | null>(null)
-  const [loading, setLoading] = useState(!!url)
+  const [got, setGot] = useState<{ url: string | null; data: T | null }>({ url: null, data: null })
+  const saved = url ? (seen.get(url) as T | undefined) : undefined
+  const data = got.url === url ? got.data : saved ?? got.data // another url: its last answer, else what was shown
+  const setData = useCallback((d: T | null) => setGot({ url, data: d }), [url])
+  const [loading, setLoading] = useState(!!url && !seen.has(url))
   const [error, setError] = useState<string | null>(null)
   const [nonce, setNonce] = useState(0)
   useEffect(() => {
     if (!url) return
     let live = true
     api.get<T>(url)
-      .then((d) => { if (live) { setData(d); setError(null) } })
+      .then((d) => { if (live) { setGot({ url, data: d }); setError(null) } })
       .catch((e) => { if (live) setError(e.message) })
       .finally(() => { if (live) setLoading(false) })
     return () => { live = false }
@@ -203,10 +253,10 @@ export const fmtTime = (s?: number | null) => {
   const r = Math.round(s), h = Math.floor(r / 3600), m = Math.floor((r % 3600) / 60), sec = r % 60
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`
 }
-export const fmtKm = (m?: number | null) => (m ? `${+(m / 1000).toFixed(m % 1000 ? 1 : 0)} km` : '')
+export const fmtKm = (m?: number | null) => (m ? `${+dist(m / 1000).toFixed(imperial || m % 1000 ? 1 : 0)} ${U.km}` : '')
 
 export type LapRow = {
-  i: number; type: string; step: number | null; distance_m: number; duration_s: number; pace: number | null
+  i: number; type: string; step: number | null; distance_m: number; duration_s: number; elapsed_s?: number; pace: number | null
   avg_hr: number | null; max_hr: number | null; compliance: number | null; zone: string | null; kind: string | null
   target: [number, number] | null; status: 'ok' | 'fast' | 'slow' | null; dev_pct: number | null
 }

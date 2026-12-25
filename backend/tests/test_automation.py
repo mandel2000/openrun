@@ -5,6 +5,7 @@ import tempfile
 os.environ.setdefault("OPENRUN_DB", os.path.join(tempfile.mkdtemp(), "auto.db"))
 os.environ["OPENRUN_SCHEDULER"] = "0"
 
+import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlmodel import Session  # noqa: E402
 
@@ -23,19 +24,35 @@ PLAN = {"title": "Umbral 3×2 km", "sport": "running", "type": "threshold", "int
 
 
 def laps(rep_pace: float, rep_hr: int):
-    """Garmin-like lapDTOs: warmup(step 0), 3×[run(step 2), rest(step 3)], cooldown(step 4)."""
+    """Garmin-like lapDTOs: warmup(step 0), 3×[run(step 1), rest(step 2)], cooldown(step 4)."""
     out = [{"lapIndex": 1, "intensityType": "WARMUP", "wktStepIndex": 0, "distance": 2000, "movingDuration": 690, "averageHR": 130}]
     for r in range(3):
-        out.append({"lapIndex": 2 + 2 * r, "intensityType": "ACTIVE", "wktStepIndex": 2, "distance": 2000, "movingDuration": rep_pace * 2, "averageHR": rep_hr})
-        out.append({"lapIndex": 3 + 2 * r, "intensityType": "REST", "wktStepIndex": 3, "distance": 150, "movingDuration": 90, "averageHR": 140})
+        out.append({"lapIndex": 2 + 2 * r, "intensityType": "ACTIVE", "wktStepIndex": 1, "distance": 2000, "movingDuration": rep_pace * 2, "averageHR": rep_hr})
+        out.append({"lapIndex": 3 + 2 * r, "intensityType": "REST", "wktStepIndex": 2, "distance": 150, "movingDuration": 90, "averageHR": 140})
     out.append({"lapIndex": 8, "intensityType": "COOLDOWN", "wktStepIndex": 4, "distance": 1500, "movingDuration": 520, "averageHR": 135})
     return out
 
 
-def test_step_index_matches_garmin_upload_order():
+def test_step_index_matches_the_watch():
     m = AN.step_index_map(PLAN["steps"])
-    assert m[0]["kind"] == "warmup" and m[2]["zone"] == "threshold" and m[3]["kind"] == "recovery" and m[4]["kind"] == "cooldown"
-    assert 1 not in m  # the repeat group itself
+    assert m[0]["kind"] == "warmup" and m[1]["zone"] == "threshold" and m[2]["kind"] == "recovery" and m[4]["kind"] == "cooldown"
+    assert 3 not in m  # the repeat itself, numbered after its children
+
+
+def test_strides_are_not_mixed_with_their_recoveries():
+    """Laps as a Forerunner records 4.5 km easy + 2×(20 s fast / 60 s walk)."""
+    steps = [{"kind": "run", "zone": "easy"}, {"kind": "repeat", "repeat": 2, "steps": [{"kind": "run", "zone": "repetition"}, {"kind": "recovery"}]}]
+    raw = [("ACTIVE", 0, 4500, 1395), ("ACTIVE", 1, 86, 20), ("RECOVERY", 2, 98, 60), ("ACTIVE", 1, 89, 20), ("RECOVERY", 2, 102, 60)]
+    rows = AN.analyze(AN.normalize_laps([{"lapIndex": i, "intensityType": t, "wktStepIndex": st, "distance": d, "movingDuration": s, "duration": s}
+                                         for i, (t, st, d, s) in enumerate(raw, 1)]), {"steps": steps})["laps"]
+    assert [(r["kind"], r["zone"]) for r in rows] == [("run", "easy"), ("run", "repetition"), ("recovery", None), ("run", "repetition"), ("recovery", None)]
+
+
+def test_analyses_stored_with_the_old_numbering_are_outdated():
+    act = Activity(external_id="garmin:1", date="2026-11-18", sport="running", data={"analysis": {"laps": []}})
+    assert S.analysis_outdated(act)
+    act.data = {"analysis": AN.analyze([], None)}
+    assert not S.analysis_outdated(act)
 
 
 def test_verdicts():
@@ -276,6 +293,7 @@ def test_multi_user_isolation(monkeypatch):
     assert friend.get("/api/athlete").status_code == 401
 
 
+@pytest.mark.skipif(engine.dialect.name != "sqlite", reason="only SQLite files predate multi-user")
 def test_single_user_db_migrates_to_admin(tmp_path):
     import sqlite3
 
@@ -470,3 +488,18 @@ def test_scheduler_spreads_users_and_backs_off_on_garmin_429(monkeypatch):
     assert not G.cooling_down()
     G.note_error(type("GarminConnectTooManyRequestsError", (Exception,), {})("slow down"))
     assert G.cooling_down() and scheduler.tick() == {}
+
+
+def test_short_race_times_through_the_api():
+    c = TestClient(main.app, client=("127.0.0.1", 5000))
+    r = c.get("/api/vdot", params={"distance": "10k", "time": "49"})
+    assert r.status_code == 200 and 40 < r.json()["vdot"] < 43
+    assert c.get("/api/vdot", params={"distance": "10k", "time": "4"}).status_code == 400
+    body = {"goal": "half", "weeks": 10, "recent_race_distance": "10k", "recent_race_time": "49", "goal_time": "1:40"}
+    p = c.post("/api/plan", json=body).json()
+    assert 40 < p["vdot_start"] < 43 and p["goal_time"] == "1:40:00"
+    race = c.post("/api/races", json={"name": "Half", "date": "2099-01-01", "distance_m": 21097.5, "goal_time": "1:45"}).json()
+    assert race["goal_time_s"] == 6300
+    assert c.put(f"/api/races/{race['id']}", json={"result_time": "1:44"}).json()["result_time_s"] == 6240
+    assert c.put(f"/api/races/{race['id']}", json={"result_time": "x"}).status_code == 400
+    c.delete(f"/api/races/{race['id']}")

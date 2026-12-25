@@ -18,8 +18,8 @@
 
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px; --s10: 40px; --s12: 48px;
   --r-sm: 6px; --r-md: 10px; --r-lg: 16px; --r-xl: 22px; --r-pill: 999px;
-  --font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  --font-num: "Inter Tight", Inter, system-ui, sans-serif;
+  --font: "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-num: "Inter Tight Variable", "Inter Variable", Inter, system-ui, sans-serif;
   --sidebar: 232px;
 }
 :root[data-theme="dark"] {
@@ -433,6 +433,10 @@ body.dragging, body.dragging * { cursor: grabbing !important; -webkit-user-selec
 .rpart > .progress { grid-area: b; height: 6px; }
 .rpart > :last-child { grid-area: v; text-align: right; }
 .scale { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.scale-10 { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 3px; }
+.scale-10 .scale-btn { justify-content: center; min-height: 44px; padding: 0; }
+.chips-pick { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips-pick .chip { height: 40px; padding: 0 14px; font: inherit; font-size: 14px; cursor: pointer; }
 .scale-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; min-height: 48px; border-radius: var(--r-md);
   border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
 .scale-btn b { font: 700 15px/18px var(--font-num); }
@@ -461,7 +465,7 @@ body.dragging, body.dragging * { cursor: grabbing !important; -webkit-user-selec
 .mini-stats-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 520px) { .mini-stats-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .details-plain summary { cursor: pointer; color: var(--text-2); }
-.daycell .dkm { font-size: 11px; color: var(--text-2); min-height: 14px; white-space: nowrap; }
+.daycell .dkm { font-size: 12px; color: var(--text-2); min-height: 14px; white-space: nowrap; }
 .next-up { margin-top: 14px; width: 100%; text-align: left; background: var(--surface-2); border: 0; border-radius: var(--r-md); padding: 10px 12px; color: inherit; font: inherit; }
 .next-up .zbar { align-self: stretch; }
 
@@ -486,3 +490,53 @@ body.dragging, body.dragging * { cursor: grabbing !important; -webkit-user-selec
 .altcard:hover:not(:disabled) { border-color: var(--border-strong); border-left-color: var(--zc, var(--z2)); background: var(--surface-3); }
 .altcard:disabled { opacity: .5; cursor: wait; }
 .clamp3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* ---- shareable image */
+.share-designs { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: var(--s2); }
+.share-designs .btn { min-width: 0; padding: 0 8px; }
+.share-designs .btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); }
+.share-preview { width: 100%; max-width: 360px; margin-inline: auto; }
+.share-preview.story { max-width: 280px; }
+.share-preview img { display: block; width: 100%; border-radius: var(--r-md); }
+.share-opt { display: flex; align-items: flex-start; gap: 12px; cursor: pointer; }
+.share-opt input { flex: none; }
+.flip { transform: rotate(180deg); }
+
+/* notices at the top of a page (demo, offline) */
+.main > .banner { margin-bottom: var(--s4); }
+
+/* ---- weekly volume bars (Plan) */
+.vol { display: flex; height: 160px; padding-top: 8px; }
+.vol-axis { position: relative; width: 46px; margin-bottom: 22px; font-size: 12px; color: var(--muted); }
+.vol-axis span { position: absolute; right: 8px; transform: translateY(50%); white-space: nowrap; }
+.vol-bars { flex: 1; display: flex; min-width: 0; }
+.vol-week { flex: 1; min-width: 0; padding: 0; border: 0; background: none; cursor: pointer; display: flex; flex-direction: column; border-radius: 6px; }
+.vol-week:hover { background: var(--surface-2); }
+.vol-col { position: relative; flex: 1; }
+.vol-col i { position: absolute; bottom: 0; left: 50%; width: min(14px, 76%); transform: translateX(-50%); border-radius: 4px 4px 0 0; background: var(--surface-3); }
+.vol-col i.done { background: var(--accent); }
+.vol-x { height: 22px; font-size: 12px; line-height: 22px; color: var(--muted); display: flex; justify-content: center; white-space: nowrap; }
+
+/* ---- phone layout */
+.month-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 18px 0 6px; }
+.month-head:first-child { padding-top: 0; }
+.month-head h3 { font-size: 15px; }
+.past-weeks { margin-bottom: 10px; }
+.past-weeks[aria-expanded="true"] svg { transform: rotate(180deg); }
+@media (max-width: 767px) {
+  .seg button { padding: 0 6px; }
+  .plan-actions { width: 100%; flex-wrap: nowrap; }
+  .plan-actions .btn { white-space: normal; padding: 0 12px; line-height: 1.2; }
+  .plan-actions .btn-primary { flex: 1; }
+  /* Today in one column: the session, how you are, then the week */
+  .today-grid > .stack { display: contents; }
+  .today-grid > .stack > * { margin: 0; }
+  .today-grid .today-week { order: 1; }
+}
+.recover { padding: 12px; margin-bottom: 14px; border-radius: var(--r-md); background: var(--accent-soft); cursor: pointer; }
+
+/* the narrowest phones (320 px) */
+@media (max-width: 350px) {
+  .seg-multi button { padding-inline: 2px; font-size: 13px; }
+  a.btn { max-width: 100%; white-space: normal; }
+}

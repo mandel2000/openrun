@@ -13,6 +13,16 @@ from app.training.plan import PlanRequest, generate_plan  # noqa: E402
 from app.training.vdot import parse_time, predict_race_time, training_paces, vdot_from_race  # noqa: E402
 
 
+def test_race_times_written_without_seconds():
+    assert parse_time("49", 10000) == parse_time("49:00", 10000) == 49 * 60
+    assert parse_time("1:40", 21097.5) == parse_time("1:40:00", 21097.5) == 100 * 60
+    assert parse_time("3:30", 42195) == 3.5 * 3600 and parse_time("5:10", 1500) == 310 and parse_time("20", 5000) == 1200
+    assert parse_time("1:05", 10000) == 65 * 60 and parse_time("49:30") == 2970  # no distance: as written
+    for bad in ("5", "abc", "", "0:49:0:0", "10:00:00", "nan"):
+        with pytest.raises(ValueError):
+            parse_time(bad, 10000)
+
+
 def test_vdot_matches_daniels_tables():
     # Daniels' table: 5K 19:57 ~ VDOT 50; marathon 3:10:49 ~ VDOT 50
     assert vdot_from_race(5000, parse_time("19:57")) == pytest.approx(50, abs=0.3)
@@ -49,6 +59,20 @@ def test_plan_principles(goal, days, level, km):
     if goal != "base":
         assert weeks[-1]["workouts"][-1]["type"] == "race"
         assert weeks[-1]["phase"] == "taper"
+
+
+@pytest.mark.parametrize("days,km,longest,reach", [(4, 20, 6, 11.5), (3, 24, 10, 14.5), (5, 35, 12, 15)])
+def test_half_long_run_builds_up_on_low_volume(days, km, longest, reach):
+    plan = generate_plan(PlanRequest(goal="half", start_date=dt.date(2026, 12, 28), weeks=12, days_per_week=days, vdot=41,
+                                     current_weekly_km=km, longest_recent_run_km=longest))
+    longs = [longest]
+    for w in plan["weeks"][:-1]:
+        runs = [x["distance_km"] for x in w["workouts"] if x["sport"] == "running"]
+        assert max(runs) <= max(longs[-4:]) * 1.1 + 0.06, f"week {w['index']}: single-run spike"
+        if w["phase"] != "taper":
+            assert max(runs) <= 0.5 * sum(runs) and w["low_intensity_pct"] >= 70
+        longs.append(max(runs))
+    assert max(longs) >= reach
 
 
 def test_race_date_alignment():

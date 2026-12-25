@@ -1,3 +1,4 @@
+import { getUnits, setUnits, type Units } from '../units'
 import { useEffect, useRef, useState } from 'react'
 import { api, fmtDate, useApi, type GStatus } from '../api'
 import type { Me } from '../App'
@@ -39,8 +40,8 @@ function ConnHead({ icon, title, status, tone = 'good' }: { icon: IconName; titl
   return (
     <div className="row" style={{ flexWrap: 'nowrap' }}>
       <div style={{ width: 48, height: 48, borderRadius: 12, background: 'var(--surface-2)', display: 'grid', placeItems: 'center', flex: 'none' }}><Icon name={icon} size={24} /></div>
-      <h3 className="grow">{title}</h3>
-      {status && <span className={`chip chip-${tone}`}>{status}</span>}
+      <h3 className="grow" style={{ minWidth: 'min-content' }}>{title}</h3>
+      {status && <span className={`chip chip-wrap chip-${tone}`} style={{ flexShrink: 1 }}>{status}</span>}
     </div>
   )
 }
@@ -153,6 +154,50 @@ function parseHrm(dv: DataView) {
   const rr: number[] = []
   if (flags & 0x10) for (; i + 1 < dv.byteLength; i += 2) rr.push((dv.getUint16(i, true) / 1024) * 1000)
   return { hr, rr }
+}
+
+type IntervalsState = { connected: boolean; name?: string | null; last_sync?: string | null; error?: string | null; sent: number }
+
+function IntervalsCard({ demo }: { demo?: boolean }) {
+  const { data: st, setData } = useApi<IntervalsState>('/api/intervals')
+  const [key, setKey] = useState('')
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const go = async (fn: () => Promise<IntervalsState>) => {
+    setBusy(true)
+    setErr(null)
+    try { setData(await fn()); setKey('') } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+  }
+  const problem = err ?? (st?.connected ? st.error : null)
+  return (
+    <div className="card">
+      <ConnHead icon="calendar" title="intervals.icu" status={demo ? t('Off in the demo') : st?.connected ? t('Connected') : t('Experimental')} tone={st?.connected ? 'good' : 'warn'} />
+      <p className="small text-2" style={{ marginTop: 10 }}>{t('For COROS, Suunto, Wahoo, Amazfit (Zepp) or Huawei watches: OpenRun puts your next 7 days in your intervals.icu calendar, and from there they reach the watch.')}</p>
+      {!demo && st?.connected && (
+        <>
+          <p className="small">{st.name ? `${st.name} · ` : ''}{t('{n} upcoming workouts in your calendar', { n: st.sent })}{st.last_sync ? ` · ${new Date(st.last_sync).toLocaleString(locale())}` : ''}</p>
+          <div className="row">
+            <button className="btn" disabled={busy} onClick={() => go(() => api.post('/api/intervals/sync'))}><Icon name="refresh" />{t('Send now')}</button>
+            <button className="btn btn-ghost" disabled={busy} onClick={() => go(() => api.del('/api/intervals'))}>{t('Disconnect')}</button>
+          </div>
+        </>
+      )}
+      {!demo && st && !st.connected && (
+        <form onSubmit={(e) => { e.preventDefault(); go(() => api.post('/api/intervals', { key })) }}>
+          <ol className="small text-2" style={{ paddingLeft: 18 }}>
+            <li>{t('In intervals.icu › Settings, connect your watch and turn on “Upload planned workouts”.')}</li>
+            <li>{t('On the same page, under “Developer Settings”, copy your API key and paste it here.')}</li>
+          </ol>
+          <p className="small muted">{t('If Garmin is already connected above, you don\'t need this: you would get every workout twice.')}</p>
+          <div className="row" style={{ alignItems: 'flex-end' }}>
+            <label className="field grow">{t('API key')}<input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} /></label>
+            <button className="btn btn-primary" disabled={busy || key.trim().length < 8}>{t('Connect')}</button>
+          </div>
+        </form>
+      )}
+      {problem && <div style={{ marginTop: 10 }}><Banner tone="bad">{problem}</Banner></div>}
+    </div>
+  )
 }
 
 function HelioCard() {
@@ -883,13 +928,17 @@ function ThemeCard() {
   }, [theme])
   return (
     <div className="card">
-      <ConnHead icon={theme === 'dark' ? 'moon' : 'sun'} title={t('Appearance and language')} status={null} />
+      <ConnHead icon={theme === 'dark' ? 'moon' : 'sun'} title={t('Appearance, language and units')} status={null} />
       <div style={{ marginTop: 12 }}>
         <Segmented label={t('Theme')} value={theme} onChange={setTheme} options={[['system', t('System')], ['light', t('Light')], ['dark', t('Dark')]]} />
       </div>
       <div style={{ marginTop: 12 }}>
         <Segmented label={t('Language')} value={getLang()} options={LANGS}
           onChange={(l: Lang) => { api.put('/api/account', { lang: l }).catch(() => {}).finally(() => setLang(l)) }} />
+      </div>
+      <div style={{ marginTop: 12 }}>
+        <Segmented label={t('Units')} value={getUnits()} options={[['metric', t('Kilometres')], ['imperial', t('Miles')]]}
+          onChange={(u: Units) => { api.put('/api/account', { units: u }).catch(() => {}).finally(() => setUnits(u)) }} />
       </div>
     </div>
   )
@@ -908,32 +957,33 @@ function SupportCard() {
   )
 }
 
-function Section({ title }: { title: string }) {
-  return <h2 className="micro" style={{ margin: '12px 0 -4px', letterSpacing: '.06em' }}>{title}</h2>
+type Sec = 'cuenta' | 'datos' | 'entreno' | 'app' | 'admin'
+const readSec = (hash: string, admin: boolean): Sec => {
+  const h = hash.split('/')[1] as Sec
+  return (['cuenta', 'datos', 'entreno', 'app', ...(admin ? ['admin'] : [])] as Sec[]).includes(h) ? h : 'cuenta'
 }
 
 export default function SettingsPage({ onChange, onGarminAuthChange, me, onMe }: { onChange: () => void; onGarminAuthChange: () => void; me: Me | null; onMe: () => void }) {
   const net = useApi<Net>('/api/network')
   const admin = !!me?.is_admin
   const selfHost = admin && !!net.data && !net.data.public
+  const [hash, setHash] = useState(window.location.hash) // #ajustes/<section>: other pages link to one
+  useEffect(() => {
+    const on = () => setHash(window.location.hash)
+    window.addEventListener('hashchange', on)
+    return () => window.removeEventListener('hashchange', on)
+  }, [])
+  const sec = readSec(hash, admin)
+  const options: [Sec, string][] = [['cuenta', t('Account')], ['datos', t('Data')], ['entreno', t('Training')], ['app', t('App')]]
+  if (admin) options.push(['admin', t('Admin')])
   return (
     <div className="stack" style={{ maxWidth: 820 }}>
-      {me && <AccountCard me={me} onMe={onMe} />}
-      <Section title={t('Your data')} />
-      <GarminCard onChange={onChange} onAuthChange={onGarminAuthChange} demo={!!me?.is_demo} />
-      <HistoryImportCard />
-      <ImportCard />
-      {'bluetooth' in navigator && <HelioCard />}
-      <Section title={t('Training')} />
-      <ProfileCard />
-      <AutomationCard selfHost={selfHost} />
-      <CoachCard admin={admin} />
-      <Section title={t('App')} />
-      <MobileCard data={net.data ?? null} selfHost={selfHost} />
-      <NotificationsCard />
-      <ThemeCard />
-      <SupportCard />
-      {me?.is_admin && <><Section title={t('Administration')} /><UsersCard me={me} /></>}
+      <Segmented label={t('Section')} value={sec} onChange={(v: Sec) => { window.location.hash = `ajustes/${v}` }} options={options} />
+      {sec === 'cuenta' && <>{me && <AccountCard me={me} onMe={onMe} />}<ThemeCard /><SupportCard /></>}
+      {sec === 'datos' && <><GarminCard onChange={onChange} onAuthChange={onGarminAuthChange} demo={!!me?.is_demo} /><IntervalsCard demo={!!me?.is_demo} /><HistoryImportCard /><ImportCard />{'bluetooth' in navigator && <HelioCard />}</>}
+      {sec === 'entreno' && <><ProfileCard /><AutomationCard selfHost={selfHost} /><CoachCard admin={admin} /></>}
+      {sec === 'app' && <><NotificationsCard /><MobileCard data={net.data ?? null} selfHost={selfHost} /></>}
+      {sec === 'admin' && me && <UsersCard me={me} />}
       <p className="small muted">OpenRun · {t('only you can see your data')} · {fmtDate(new Date().toISOString().slice(0, 10), { year: 'numeric' })}</p>
     </div>
   )

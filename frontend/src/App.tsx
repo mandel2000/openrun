@@ -1,18 +1,26 @@
-import { useCallback, useEffect, useState } from 'react'
-import { api, type GStatus, type Plan } from './api'
-import CoachPage from './pages/CoachPage'
-import ActivitiesPage from './pages/ActivitiesPage'
-import PlanPage from './pages/PlanPage'
-import ProgressPage from './pages/ProgressPage'
-import RacesPage from './pages/RacesPage'
-import SettingsPage from './pages/SettingsPage'
+import { guessUnits, setUnits, type Units } from './units'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { api, clearCache, type GStatus, type Plan } from './api'
 import TodayPage from './pages/TodayPage'
-import Onboarding, { type OnbState } from './components/Onboarding'
+import type { OnbState } from './components/Onboarding'
 import PrivacySheet from './components/Privacy'
 import Tour from './components/Tour'
 import { REPO_URL } from './project'
-import { Banner, Icon, type IconName } from './ui'
+import { Banner, Icon, Skeleton, type IconName } from './ui'
 import { getLang, LANGS, setLang, t, type Lang } from './i18n'
+
+// Today loads with the app; the rest arrive right after (see the idle preload in App).
+const pages = {
+  plan: () => import('./pages/PlanPage'), actividades: () => import('./pages/ActivitiesPage'), carreras: () => import('./pages/RacesPage'),
+  progreso: () => import('./pages/ProgressPage'), coach: () => import('./pages/CoachPage'), ajustes: () => import('./pages/SettingsPage'),
+}
+const Onboarding = lazy(() => import('./components/Onboarding'))
+const PlanPage = lazy(pages.plan)
+const ActivitiesPage = lazy(pages.actividades)
+const RacesPage = lazy(pages.carreras)
+const ProgressPage = lazy(pages.progreso)
+const CoachPage = lazy(pages.coach)
+const SettingsPage = lazy(pages.ajustes)
 
 export type Tab = 'hoy' | 'plan' | 'actividades' | 'carreras' | 'progreso' | 'coach' | 'ajustes'
 const TABS: [Tab, string, IconName][] = [
@@ -44,7 +52,7 @@ function SyncChip({ st, onSynced }: { st: GStatus | null; onSynced: () => void }
   if (!st.connected) {
     const label = st.state === 'unavailable' ? t('Garmin temporarily unavailable')
       : st.state === 'reconnect_required' ? t('Reconnect Garmin') : t('Connect Garmin')
-    return <a className="chip chip-warn" href="#ajustes" title={st.error ?? label} aria-label={label}><Icon name="watch" size={14} /><span className="topbar-label">{label}</span><span className="topbar-short">Garmin</span></a>
+    return <a className="chip chip-warn" href="#ajustes/datos" title={st.error ?? label} aria-label={label}><Icon name="watch" size={14} /><span className="topbar-label">{label}</span><span className="topbar-short">Garmin</span></a>
   }
   return (
     <button className="btn btn-sm btn-ghost" disabled={busy} title={err ?? t('Sync with Garmin')} aria-label={t('Sync with Garmin')}
@@ -59,7 +67,7 @@ function SyncChip({ st, onSynced }: { st: GStatus | null; onSynced: () => void }
   )
 }
 
-export type Me = { id: number; username: string; name: string; is_admin: boolean; lang?: Lang | null; is_demo?: boolean }
+export type Me = { id: number; username: string; name: string; is_admin: boolean; lang?: Lang | null; units?: Units | null; is_demo?: boolean }
 
 const inviteFromHash = () => {
   const m = window.location.hash.match(/^#invitacion=([\w-]+)/)
@@ -183,6 +191,7 @@ export default function App() {
   const [tab, setTab] = useState<Tab>(readHash)
   const [plan, setPlan] = useState<Plan | null | undefined>(undefined)
   const [err, setErr] = useState<string | null>(null)
+  const [offline, setOffline] = useState(false)
   const [gst, setGst] = useState<GStatus | null>(null)
   const [tick, setTick] = useState(0) // bumps after sync so pages refetch
   const [needPin, setNeedPin] = useState(() => !!inviteFromHash() || !!resetFromHash())
@@ -195,6 +204,8 @@ export default function App() {
       // the account's language wins (same on every device); a new account takes this browser's
       if (r.user?.lang && r.user.lang !== getLang()) setLang(r.user.lang)
       else if (r.user && !r.user.lang) api.put('/api/account', { lang: getLang() }).catch(() => {})
+      if (r.user?.units) setUnits(r.user.units)
+      else if (r.user) { const u = guessUnits(); api.put('/api/account', { units: u }).then(() => setUnits(u)).catch(() => {}) }
     }).catch(() => {})
   }, [])
   useEffect(() => { loadMe() }, [loadMe])
@@ -243,12 +254,25 @@ export default function App() {
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
   }, [])
+  useEffect(() => {
+    const on = (e: Event) => setOffline((e as CustomEvent<boolean>).detail)
+    const back = () => { reload(); loadStatus(); setTick((x) => x + 1) }
+    window.addEventListener('openrun:offline', on)
+    window.addEventListener('online', back)
+    return () => { window.removeEventListener('openrun:offline', on); window.removeEventListener('online', back) }
+  }, [reload, loadStatus])
+  // once Today is on screen, fetch the other pages so changing tab is instant (and works offline)
+  useEffect(() => {
+    if (!me) return
+    const id = window.setTimeout(() => { for (const load of Object.values(pages)) load().catch(() => {}) }, 1500)
+    return () => window.clearTimeout(id)
+  }, [me])
   const go = (t: string) => { window.location.hash = t }
   const synced = () => { reload(); loadStatus(); setTick((x) => x + 1) }
   // Auth actions refresh the indicator without bumping tick: remounting Settings
   // here would discard the pending MFA form and recovery errors.
 
-  if (needPin) return <AuthScreen onOk={() => { setNeedPin(false); loadMe(); synced() }} />
+  if (needPin) return <AuthScreen onOk={() => { clearCache(); setPlan(undefined); setNeedPin(false); loadMe(); synced() }} />
   return (
     <div className="shell">
       <nav className="sidebar" aria-label={t('Main')}>
@@ -273,7 +297,9 @@ export default function App() {
         </header>
         <main className="main" key={tick}>
           {me?.is_demo && <Banner tone="info">{t('Demo account with sample data. Garmin, the AI coach and account changes are off; anything you change is reset every day.')}</Banner>}
-          {err && !needPin && <Banner tone="bad">{t('Cannot reach the OpenRun server: {err}', { err })}</Banner>}
+          {offline && <Banner tone="info">{t('You are offline: this is the last saved copy. Changes need a connection.')}</Banner>}
+          {err && !offline && <Banner tone="bad">{t('Cannot reach the OpenRun server: {err}', { err })}</Banner>}
+          <Suspense fallback={<div className="stack"><Skeleton h={120} /><Skeleton h={220} /></div>}>
           {tab === 'hoy' && (onb?.needed && plan === null
             ? <Onboarding name={me?.name || ''} onFinish={() => { setOnb({ ...onb, needed: false, done: true }); reload() }} />
             : <TodayPage plan={plan} reload={reload} go={go} />)}
@@ -283,6 +309,7 @@ export default function App() {
           {tab === 'progreso' && <ProgressPage />}
           {tab === 'coach' && <CoachPage onChange={reload} />}
           {tab === 'ajustes' && <SettingsPage onChange={synced} onGarminAuthChange={() => { reload(); loadStatus() }} me={me} onMe={loadMe} />}
+          </Suspense>
         </main>
       </div>
       {tour && <Tour onClose={closeTour} />}

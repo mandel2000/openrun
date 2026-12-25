@@ -187,3 +187,92 @@ def test_short_peak_keeps_race_pace_and_no_twin_sessions():
         special = [{x["title"] for x in _runs(w) if x["type"] not in ("easy", "long", "recovery")} for w in p["weeks"]]
         for a, b in zip(special, special[1:]):
             assert not a & b, (seed, a & b)  # nor the same session two weeks running
+
+
+def _hard_min(week):
+    return sum(x["duration_min"] - x["low_intensity_min"] for x in _runs(week) if x["type"] != "race")
+
+
+@pytest.mark.parametrize("effort", ["easy", "medium", "demanding"])
+@pytest.mark.parametrize("goal", ["5k", "10k", "half", "marathon", "base"])
+@pytest.mark.parametrize("level,age", [("beginner", 30), ("intermediate", 55), ("advanced", 30)])
+def test_effort_modes_respect_the_safety_limits(effort, goal, level, age):
+    for days in range(1, 8):
+        for weeks in ((8, 13, 18)[days % 3],):
+            plan = generate_plan(PlanRequest(goal=goal, start_date=START, days_per_week=days, current_weekly_km=6 * days, weeks=weeks, age=age,
+                                             longest_recent_run_km=8, level=level, effort=effort, vdot=42))
+            where = (days, weeks)
+            longest, prev, loading = [8.0], None, 0
+            for w in plan["weeks"]:
+                runs = _runs(w)
+                hard = {x["date"] for x in runs if x["intensity"] in ("moderate", "high") and x["type"] != "race"}
+                assert len(hard) <= (2 if effort != "easy" or w["phase"] == "peak" else 1), (where, w["index"], [x["title"] for x in runs])
+                if w["phase"] == "taper":
+                    continue
+                assert w["low_intensity_pct"] >= 70, (where, w["index"], w["low_intensity_pct"])
+                loading = 0 if w["is_recovery"] else loading + 1
+                assert loading <= 4 and not (w["is_recovery"] and w["index"] <= 2), (where, w["index"])
+                if not w["is_recovery"] and days > 1:  # with one day the week is the long run (spike limit below)
+                    assert prev is None or w["target_km"] <= prev * 1.105, (where, w["index"])
+                    prev = w["target_km"]
+                top = max(x["distance_km"] for x in runs)
+                assert top <= max(longest[-4:]) * 1.1 + 0.6, (where, w["index"], top)
+                longest.append(top)
+
+
+def test_effort_changes_the_amount_not_the_paces():
+    def plan(effort, **k):
+        return generate_plan(PlanRequest(**({"goal": "10k", "start_date": START, "run_days": [0, 2, 4, 5], "long_run_day": 5, "current_weekly_km": 30,
+                                             "longest_recent_run_km": 12, "vdot": 45, "seed": 3, "effort": effort} | k)))
+    for extra in ({}, {"goal": "half", "run_days": [0, 1, 3, 4, 6], "long_run_day": 6, "weeks": 14}):
+        a, b, c = (plan(e, **extra) for e in ("easy", "medium", "demanding"))
+        km = [max(w["target_km"] for w in p["weeks"]) for p in (a, b, c)]
+        hard = [sum(_hard_min(w) for w in p["weeks"]) for p in (a, b, c)]
+        assert km[0] < km[1] < km[2] and hard[0] < hard[1] < hard[2], (km, hard)
+        assert a["paces_start"] == b["paces_start"] == c["paces_start"]
+        assert [p["effort"] for p in (a, b, c)] == ["easy", "medium", "demanding"]
+    # demanding: two hard days on 4 days, but not when they would have to be back to back
+    def hard_days(p):
+        return max(len([x for x in _runs(w) if x["family"] not in ("long", "light") and x["intensity"] != "low"]) for w in p["weeks"][:-1])
+    assert hard_days(plan("demanding")) == 2 and hard_days(plan("demanding", run_days=[3, 4, 5, 6], long_run_day=6)) == 1
+    capped = plan("demanding", max_weekly_km=32)
+    assert max(w["target_km"] for w in capped["weeks"]) <= 32
+    assert any("Demanding mode" in x for x in plan("demanding", level="beginner")["warnings"])
+    with pytest.raises(ValueError):
+        plan("extreme")
+
+
+def test_recovery_weeks_close_phases_and_leave_the_peak_free():
+    plan = generate_plan(PlanRequest(goal="10k", start_date=START, days_per_week=4, current_weekly_km=30, weeks=10))
+    rec = [w["index"] for w in plan["weeks"] if w["is_recovery"]]
+    phases = [w["phase"] for w in plan["weeks"]]
+    assert rec == [4, 7] and phases[3:5] == ["base", "build"] and phases[6:8] == ["build", "peak"]
+
+
+def test_sessions_fit_small_weeks():
+    plan = generate_plan(PlanRequest(goal="5k", start_date=START, days_per_week=3, current_weekly_km=12, longest_recent_run_km=5, level="beginner"))
+    for w in plan["weeks"][:-1]:
+        long = max(x["distance_km"] for x in _runs(w) if x["type"] == "long")
+        assert all(x["distance_km"] <= long * 1.5 and x["distance_km"] <= 6.5 for x in _runs(w)), (w["index"], [x["title"] for x in _runs(w)])
+
+
+def test_alternatives_by_effort():
+    from app.training.plan import alternatives
+    plan = generate_plan(PlanRequest(goal="10k", start_date=START, days_per_week=5, current_weekly_km=40, vdot=45))
+    ws = [x for w in plan["weeks"] for x in _runs(w) if not w["is_recovery"] and w["phase"] != "taper"]
+    k = {"goal": "10k", "vdot": 45, "weekly_km": 45}
+    shorter = longer = 0
+    for q in (x for x in ws if x["family"] in ("threshold", "vo2", "race")):
+        hard = q["duration_min"] - q["low_intensity_min"]
+        for a in alternatives(q, effort="easy", **k):
+            if a.variant == q["variant"]:
+                shorter += 1
+                assert a.duration_min - a.low_intensity_min < hard
+        for a in alternatives(q, effort="demanding", **k):
+            if a.variant == q["variant"]:
+                longer += 1
+                assert a.duration_min - a.low_intensity_min > hard
+    assert shorter and longer
+    long = next(x for x in ws if x["type"] == "long")
+    assert max(a.distance_km for a in alternatives(long, effort="easy", **k)) < long["distance_km"]
+    assert max(a.distance_km for a in alternatives(long, effort="demanding", **k)) <= long["distance_km"] * 1.1 + 0.5
