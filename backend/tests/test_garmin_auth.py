@@ -329,7 +329,7 @@ def test_api_restart_and_status_contract(api_client, network, monkeypatch):
     assert client.get("/api/garmin/status").json() == {
         "connected": False, "state": "disconnected", "last_sync": "2026-11-01",
     }
-    assert client.post("/api/garmin/login", json={"email": "runner@example.invalid", "password": "synthetic-password"}).json()["connected"]
+    assert client.post("/api/garmin/login", json={"email": "runner@example.invalid", "password": "synthetic-password", "consent": True}).json()["connected"]
     monkeypatch.setattr(main, "garmin", GarminService(service.token_dir))
     status = client.get("/api/garmin/status").json()
     assert status["connected"] and status["state"] == "connected"
@@ -345,11 +345,11 @@ def test_api_errors_are_safe_and_logout_failure_is_visible(api_client, network, 
     monkeypatch.setattr(i18n, "user_lang", lambda uid: None)
     seed(g.token_dir)
     monkeypatch.setattr(Client, "dump", lambda *a: (_ for _ in ()).throw(OSError("sensitive-diagnostic")))
-    result = client.post("/api/garmin/login", json={"email": "runner@example.invalid", "password": "synthetic-password"})
+    result = client.post("/api/garmin/login", json={"email": "runner@example.invalid", "password": "synthetic-password", "consent": True})
     assert result.status_code == 400
     assert "writable" in result.json()["detail"]
     assert "sensitive-diagnostic" not in result.text
-    result = client.post("/api/garmin/login", json={"email": "runner@example.invalid", "password": "synthetic-password"}, headers={"Accept-Language": "es"})
+    result = client.post("/api/garmin/login", json={"email": "runner@example.invalid", "password": "synthetic-password", "consent": True}, headers={"Accept-Language": "es"})
     assert "permiso de escritura" in result.json()["detail"]
     monkeypatch.setattr(type(g.token_dir), "unlink", lambda *a, **kw: (_ for _ in ()).throw(PermissionError("sensitive-diagnostic")))
     result = client.post("/api/garmin/logout")
@@ -364,7 +364,7 @@ def test_api_mfa_contract_and_failure_message(api_client, monkeypatch):
 
     monkeypatch.setattr(i18n, "user_lang", lambda uid: None)
     start_mfa(g, monkeypatch)
-    response = client.post("/api/garmin/login", json={"email": "runner@example.invalid", "password": "synthetic-password"})
+    response = client.post("/api/garmin/login", json={"email": "runner@example.invalid", "password": "synthetic-password", "consent": True})
     assert response.json() == {"connected": False, "needs_mfa": True}
     monkeypatch.setattr(Client, "_complete_mfa", lambda *a: (_ for _ in ()).throw(GarminConnectAuthenticationError("sensitive-diagnostic")))
     response = client.post("/api/garmin/mfa", json={"code": "synthetic-code"})

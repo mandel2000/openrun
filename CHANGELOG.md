@@ -4,6 +4,15 @@ All notable changes to OpenRun are documented here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Upgrade notes
+- Set `OPENRUN_OPERATOR`, `OPENRUN_CONTACT` and `OPENRUN_HOSTING`: the new privacy policy shows them.
+- Everyone has to accept sending data to the AI provider once, in the Coach tab. Until then the daily and weekly comments are written without AI. Servers using Ollama don't ask.
+
+### Added
+- Public privacy policy and terms of use at `/privacy` and `/terms`, in English and Spanish, listing the services this server really uses.
+- Explicit consent before connecting Garmin and before any data goes to an outside AI provider; it can be withdrawn in *Settings › AI coach*.
+- "Garmin" is shown next to the data that comes from Garmin, in the app and in shared images, as its brand guidelines ask.
+
 ### Fixed
 - Docker instructions no longer point to an image that cannot be downloaded: Docker Compose builds it from your checkout (upgrade with `git pull && docker compose up -d --build`; `OPENRUN_VERSION` is gone), and *Settings › Coach* shows how to build it for the MCP server.
 - The *Copy* button no longer covers the text in *Settings* on small screens.

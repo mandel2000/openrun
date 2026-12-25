@@ -4,6 +4,7 @@ import { CartesianGrid, Legend, Line, LineChart, ReferenceArea, ResponsiveContai
 import { api, daysBetween, DIST_LABEL, fmtDate, garminActivityUrl, iso, useApi, VERDICT } from '../api'
 import { Banner, Empty, Icon, Segmented, Skeleton, StatTile } from '../ui'
 import { t } from '../i18n'
+import { GarminDerived, GarminTag } from '../components/Garmin'
 
 type Section = 'records' | 'pred' | 'load' | 'health'
 type PR = { time_s: number; time: string; pace: string; date: string; approx: boolean; name?: string; external_id?: string; source?: string }
@@ -15,7 +16,7 @@ type Pred = {
   suggest_vdot: number | null; trend: { month: string; vdot: number }[]; window_days: number
 }
 type LoadPt = { date: string; load: number; ctl: number; atl: number; tsb: number; acwr: number | null }
-type WRow = { date: string; hrv_rmssd?: number; rest_hr?: number; sleep_score?: number }
+type WRow = { date: string; hrv_rmssd?: number; rest_hr?: number; sleep_score?: number; hrv_rmssd_source?: string; rest_hr_source?: string; sleep_score_source?: string }
 
 const PR_KEYS = ['1k', 'mile', '5k', '10k', 'half', 'marathon']
 const PRED_KEYS = ['5k', '10k', 'half', 'marathon']
@@ -217,7 +218,7 @@ function HealthView() {
   return (
     <div className="stack">
       <div className="card">
-        <div className="card-head"><span className="micro">{t('Overnight HRV (RMSSD)')}</span></div>
+        <div className="card-head"><span className="micro">{t('Overnight HRV (RMSSD)')}</span>{rows.some((r) => r.hrv_rmssd_source === 'garmin') && <GarminTag />}</div>
         <p className="small muted">{t('Band = your normal range (60-day baseline ± 0.5 SD). Several days below it → lower the intensity.')}</p>
         {!rows.some((r) => r.hrv_rmssd) ? <Empty icon="heart" title={t('No HRV yet')}>{t('Garmin, Zepp or a measurement with a chest/arm strap.')}</Empty> : (
           <ResponsiveContainer width="100%" height={220}>
@@ -233,7 +234,7 @@ function HealthView() {
         )}
       </div>
       <div className="card">
-        <div className="card-head"><span className="micro">{t('Sleep and resting HR')}</span></div>
+        <div className="card-head"><span className="micro">{t('Sleep and resting HR')}</span>{rows.some((r) => r.sleep_score_source === 'garmin' || r.rest_hr_source === 'garmin') && <GarminTag />}</div>
         {!rows.some((r) => r.sleep_score || r.rest_hr) ? <Empty icon="moon" title={t('No data')} /> : (
           <ResponsiveContainer width="100%" height={220}>
             <LineChart data={rows} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
@@ -286,7 +287,7 @@ function PaceInsightsCard({ onApplied }: { onApplied: () => void }) {
   )
 }
 
-export default function ProgressPage() {
+export default function ProgressPage({ garmin }: { garmin: boolean }) {
   const [sec, setSec] = useState<Section>(() => {
     try { const v = localStorage.getItem('progress-sec') as Section; return ['records', 'pred', 'load', 'health'].includes(v) ? v : 'records' } catch { return 'records' }
   })
@@ -295,6 +296,7 @@ export default function ProgressPage() {
     <div className="stack">
       <Segmented label={t('Section')} value={sec} onChange={setSec}
         options={[['records', t('Records')], ['pred', t('Predictions')], ['load', t('Load')], ['health', t('Health')]]} />
+      {garmin && <GarminDerived />}
       {sec === 'records' && <RecordsView />}
       {sec === 'pred' && <PredictionsView />}
       {sec === 'load' && <LoadView />}

@@ -60,6 +60,7 @@ async function networkFirst(req, cache, key) {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url)
   if (url.origin !== self.location.origin) return
+  if (/^\/(privacy|terms)$/.test(url.pathname)) return // server pages: never the saved app page
   if (e.request.method !== 'GET') {
     // signing in or out: the saved data belongs to the previous account
     if (/^\/api\/(auth|account\/delete)/.test(url.pathname)) e.waitUntil(caches.delete(DATA))
