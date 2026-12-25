@@ -20,7 +20,7 @@ from . import services as S
 from .ai import coach
 from .db import get_session, init_db
 from .i18n import _
-from .integrations import orycron, zepp
+from .integrations import intervals, orycron, zepp
 from .integrations.garmin import garmin, workout_to_garmin
 from .training import load
 from .training.vdot import RACE_DISTANCES_M, parse_time, race_predictions, training_paces, vdot_from_race
@@ -71,6 +71,8 @@ async def access_control(request: Request, call_next):
     finally:
         tenancy.reset_user(tok)
         i18n.reset_request_lang(ltok)
+    if uid is not None and request.method != "GET" and resp.status_code < 400:
+        intervals.nudge(uid, path)
     for k, v in SECURITY_HEADERS.items():
         resp.headers.setdefault(k, v)
     if auth.is_https(request):
@@ -1023,6 +1025,39 @@ def garmin_mfa(body: MfaIn):
 def garmin_logout():
     garmin.logout()
     return {"ok": True}
+
+
+class IntervalsKey(BaseModel):
+    key: str = Field(min_length=8, max_length=200)
+
+
+@app.get("/api/intervals")
+def intervals_status():
+    return intervals.status()
+
+
+@app.post("/api/intervals")
+def intervals_connect(body: IntervalsKey, s: Session = DB):
+    try:
+        intervals.connect(body.key)
+        intervals.sync(s)
+    except intervals.IntervalsError as e:
+        raise HTTPException(400, str(e)) from e
+    return intervals.status()
+
+
+@app.post("/api/intervals/sync")
+def intervals_sync(s: Session = DB):
+    try:
+        return intervals.sync(s) | intervals.status()
+    except intervals.IntervalsError as e:
+        raise HTTPException(502, str(e)) from e
+
+
+@app.delete("/api/intervals")
+def intervals_disconnect():
+    intervals.leave()
+    return intervals.status()
 
 
 @app.post("/api/garmin/sync")

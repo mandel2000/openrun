@@ -5,6 +5,7 @@ All notable changes to OpenRun are documented here. The format follows [Keep a C
 ## [Unreleased]
 
 ### Added
+- intervals.icu (experimental): the next 7 days go to your calendar there, and from it to COROS, Suunto, Wahoo, Amazfit or Huawei watches. *Settings › Data*.
 - Miles, feet, pounds and °F: *Settings › App › Units* (per account; on by default for new accounts in the United States). Activity splits and race strategy go mile by mile, also on the watch, and the coach and notifications follow. Repeats keep their metres and kilometres, as on a track (#27).
 - Cross-training: swap any run for bike, elliptical, swimming or deep-water running (and back), add easy sessions on days without running when creating a plan, or use it while an injury keeps you from running. Rides and swims synced that day complete the session.
 - When a plan ends, OpenRun shows the result and prepares the next one from your current volume, with recovery weeks first after a race.

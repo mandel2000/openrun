@@ -534,3 +534,9 @@ body.dragging, body.dragging * { cursor: grabbing !important; -webkit-user-selec
   .today-grid .today-week { order: 1; }
 }
 .recover { padding: 12px; margin-bottom: 14px; border-radius: var(--r-md); background: var(--accent-soft); cursor: pointer; }
+
+/* the narrowest phones (320 px) */
+@media (max-width: 350px) {
+  .seg-multi button { padding-inline: 2px; font-size: 13px; }
+  a.btn { max-width: 100%; white-space: normal; }
+}
