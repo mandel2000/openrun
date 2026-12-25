@@ -13,6 +13,7 @@ from sqlmodel import Session, select
 from . import i18n, units
 from .db import Activity, Athlete, Meta, Plan, PlannedWorkout, Race, Wellness, engine
 from .i18n import N_, _, language_name
+from .integrations import intervals
 from .integrations.garmin import GARMIN_FORMAT, garmin
 from .training import adapt, load
 from .training import feedback as FB
@@ -1650,6 +1651,8 @@ def daily_routine(s: Session, force: bool = False) -> dict:
         step("watch", lambda: (lambda r: {"sent": sum(1 for x in r if x["ok"]), "errors": [x.get("error") for x in r if not x["ok"]]})(push_changed(s)))
     if connected and log["steps"][0]["ok"]:  # without a sync, a session could be done and not known yet
         step("watch cleanup", lambda: clean_watch(s))
+    if intervals.status()["connected"]:
+        step("intervals.icu", lambda: intervals.sync(s))
     hist = meta_get(s, "daily_log").get("items", [])
     meta_set(s, "daily_log", {"items": (hist + [log])[-14:], "last_date": dt.date.today().isoformat()})
     try:
@@ -1782,6 +1785,7 @@ def delete_user(uid: int) -> None:
             s.delete(u)
         s.commit()
     garmin.forget(uid)
+    intervals.disconnect(uid)
     i18n.forget_user(uid)
 
 

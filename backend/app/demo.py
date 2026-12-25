@@ -36,7 +36,7 @@ CENTER = (40.4153, -3.6845)  # a park loop; any city works
 HR_BY_ZONE = {"recovery": 132, "easy": 140, "long": 143, "marathon": 155, "half": 160, "threshold": 166,
               "ten_k": 170, "five_k": 174, "interval": 176, "repetition": 178}
 # Non-GET requests a demo session may not make: Garmin, AI chat, account, uploads, notifications.
-BLOCKED = ("/api/garmin", "/api/chat", "/api/account/token", "/api/push", "/api/import", "/api/wellness/import",
+BLOCKED = ("/api/garmin", "/api/intervals", "/api/chat", "/api/account/token", "/api/push", "/api/import", "/api/wellness/import",
            "/api/users", "/api/athlete/race-result")
 _ids: set[int] = set()
 

@@ -41,8 +41,8 @@ function ConnHead({ icon, title, status, tone = 'good' }: { icon: IconName; titl
   return (
     <div className="row" style={{ flexWrap: 'nowrap' }}>
       <div style={{ width: 48, height: 48, borderRadius: 12, background: 'var(--surface-2)', display: 'grid', placeItems: 'center', flex: 'none' }}><Icon name={icon} size={24} /></div>
-      <h3 className="grow">{title}</h3>
-      {status && <span className={`chip chip-${tone}`}>{status}</span>}
+      <h3 className="grow" style={{ minWidth: 'min-content' }}>{title}</h3>
+      {status && <span className={`chip chip-wrap chip-${tone}`} style={{ flexShrink: 1 }}>{status}</span>}
     </div>
   )
 }
@@ -129,6 +129,50 @@ function parseHrm(dv: DataView) {
   const rr: number[] = []
   if (flags & 0x10) for (; i + 1 < dv.byteLength; i += 2) rr.push((dv.getUint16(i, true) / 1024) * 1000)
   return { hr, rr }
+}
+
+type IntervalsState = { connected: boolean; name?: string | null; last_sync?: string | null; error?: string | null; sent: number }
+
+function IntervalsCard({ demo }: { demo?: boolean }) {
+  const { data: st, setData } = useApi<IntervalsState>('/api/intervals')
+  const [key, setKey] = useState('')
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const go = async (fn: () => Promise<IntervalsState>) => {
+    setBusy(true)
+    setErr(null)
+    try { setData(await fn()); setKey('') } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+  }
+  const problem = err ?? (st?.connected ? st.error : null)
+  return (
+    <div className="card">
+      <ConnHead icon="calendar" title="intervals.icu" status={demo ? t('Off in the demo') : st?.connected ? t('Connected') : t('Experimental')} tone={st?.connected ? 'good' : 'warn'} />
+      <p className="small text-2" style={{ marginTop: 10 }}>{t('For COROS, Suunto, Wahoo, Amazfit (Zepp) or Huawei watches: OpenRun puts your next 7 days in your intervals.icu calendar, and from there they reach the watch.')}</p>
+      {!demo && st?.connected && (
+        <>
+          <p className="small">{st.name ? `${st.name} · ` : ''}{t('{n} upcoming workouts in your calendar', { n: st.sent })}{st.last_sync ? ` · ${new Date(st.last_sync).toLocaleString(locale())}` : ''}</p>
+          <div className="row">
+            <button className="btn" disabled={busy} onClick={() => go(() => api.post('/api/intervals/sync'))}><Icon name="refresh" />{t('Send now')}</button>
+            <button className="btn btn-ghost" disabled={busy} onClick={() => go(() => api.del('/api/intervals'))}>{t('Disconnect')}</button>
+          </div>
+        </>
+      )}
+      {!demo && st && !st.connected && (
+        <form onSubmit={(e) => { e.preventDefault(); go(() => api.post('/api/intervals', { key })) }}>
+          <ol className="small text-2" style={{ paddingLeft: 18 }}>
+            <li>{t('In intervals.icu › Settings, connect your watch and turn on “Upload planned workouts”.')}</li>
+            <li>{t('On the same page, under “Developer Settings”, copy your API key and paste it here.')}</li>
+          </ol>
+          <p className="small muted">{t('If Garmin is already connected above, you don\'t need this: you would get every workout twice.')}</p>
+          <div className="row" style={{ alignItems: 'flex-end' }}>
+            <label className="field grow">{t('API key')}<input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} /></label>
+            <button className="btn btn-primary" disabled={busy || key.trim().length < 8}>{t('Connect')}</button>
+          </div>
+        </form>
+      )}
+      {problem && <div style={{ marginTop: 10 }}><Banner tone="bad">{problem}</Banner></div>}
+    </div>
+  )
 }
 
 function HelioCard() {
@@ -911,7 +955,7 @@ export default function SettingsPage({ onChange, me, onMe }: { onChange: () => v
     <div className="stack" style={{ maxWidth: 820 }}>
       <Segmented label={t('Section')} value={sec} onChange={(v: Sec) => { window.location.hash = `ajustes/${v}` }} options={options} />
       {sec === 'cuenta' && <>{me && <AccountCard me={me} onMe={onMe} />}<ThemeCard /><SupportCard /></>}
-      {sec === 'datos' && <><GarminCard onChange={onChange} demo={!!me?.is_demo} /><HistoryImportCard /><ImportCard />{'bluetooth' in navigator && <HelioCard />}</>}
+      {sec === 'datos' && <><GarminCard onChange={onChange} demo={!!me?.is_demo} /><IntervalsCard demo={!!me?.is_demo} /><HistoryImportCard /><ImportCard />{'bluetooth' in navigator && <HelioCard />}</>}
       {sec === 'entreno' && <><ProfileCard /><AutomationCard selfHost={selfHost} /><CoachCard admin={admin} /></>}
       {sec === 'app' && <><NotificationsCard /><MobileCard data={net.data ?? null} selfHost={selfHost} /></>}
       {sec === 'admin' && me && <UsersCard me={me} />}

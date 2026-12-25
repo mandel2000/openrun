@@ -944,4 +944,12 @@ export const es: Record<string, string> = {
   'Ready for the next one? I start from what you are running now.': '¿Listo para el siguiente? Parto de lo que corres ahora.',
   'Prepare the next plan': 'Preparar el siguiente plan',
   'Meanwhile, instead of running': 'Mientras tanto, en vez de correr',
+  'For COROS, Suunto, Wahoo, Amazfit (Zepp) or Huawei watches: OpenRun puts your next 7 days in your intervals.icu calendar, and from there they reach the watch.': 'Para relojes COROS, Suunto, Wahoo, Amazfit (Zepp) o Huawei: OpenRun pone tus próximos 7 días en tu calendario de intervals.icu, y de ahí llegan al reloj.',
+  'In intervals.icu › Settings, connect your watch and turn on “Upload planned workouts”.': 'En intervals.icu › Settings, conecta tu reloj y activa “Upload planned workouts”.',
+  'On the same page, under “Developer Settings”, copy your API key and paste it here.': 'En esa misma página, en “Developer Settings”, copia tu API key y pégala aquí.',
+  'If Garmin is already connected above, you don\'t need this: you would get every workout twice.': 'Si ya tienes Garmin conectado arriba, no lo necesitas: recibirías cada entreno dos veces.',
+  'API key': 'Clave (API key)',
+  '{n} upcoming workouts in your calendar': '{n} próximos entrenos en tu calendario',
+  'Send now': 'Enviar ahora',
+  'Experimental': 'Experimental',
 }

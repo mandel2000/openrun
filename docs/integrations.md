@@ -9,6 +9,15 @@ Garmin's official API is only for approved companies, so OpenRun uses [python-ga
 - **Connect**: *Settings › Garmin*, email and password (the password is not stored, only the session tokens). Each user connects their own account; tokens live in the data folder.
 - It is an unofficial API: Garmin can change it without notice. Logging in from a datacenter IP can trigger extra verification; logging in at home and copying the tokens to the server avoids it ([self-hosting.md](self-hosting.md#moving-from-your-computer-to-a-server)).
 
+## intervals.icu (COROS, Suunto, Wahoo, Amazfit, Huawei…) — experimental
+
+[intervals.icu](https://intervals.icu) passes planned workouts on to many watch brands. OpenRun keeps the runs of the next 7 days in the user's calendar there; each workout goes as a `.fit` file with the same steps and targets as on Garmin (no pace alarm on easy running).
+
+- **Connect**: in intervals.icu › *Settings*, link your watch and turn on *Upload planned workouts*; copy the API key under *Developer Settings* and paste it in *Settings › Data* in OpenRun. The key is stored in a file on the server (`$OPENRUN_DATA/intervals/`, readable only by the service), not in the database.
+- **When**: seconds after a change in the plan and every morning. Changed sessions are replaced, past ones that were not done are deleted, done ones stay. Only events created by OpenRun are touched, and disconnecting removes the upcoming ones.
+- Don't use it for a watch that already gets its workouts through the Garmin connection: they would arrive twice. Activities are not read from intervals.icu.
+- Which brands accept planned workouts depends on intervals.icu. It has been tested against its documented API, not with a watch of each brand: reports are welcome.
+
 ## Any other watch, app or Strava
 
 - **Upload runs** in *Progress › Activities › Upload activity*: `.fit`, `.gpx`, `.tcx` (also `.gz`) from any device or app. FIT and TCX use the device's distance; GPX distance is computed from the track with light smoothing. Uploaded runs get a map, pace/HR/elevation charts and km splits, match the planned session of that day (or of the previous two days) and feed records, load and predictions.
