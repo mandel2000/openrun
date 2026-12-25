@@ -1,5 +1,18 @@
 """The MCP configuration shown in Settings must be usable: no public image exists to download."""
-from app.main import coach_info
+import os
+import tempfile
+
+os.environ.setdefault("OPENRUN_DB", os.path.join(tempfile.mkdtemp(), "mcp.db"))
+
+from sqlmodel import Session  # noqa: E402
+
+from app import main  # noqa: E402
+from app.db import engine  # noqa: E402
+
+
+def coach_info():
+    with Session(engine) as s:
+        return main.coach_info(s)
 
 
 def test_server_shows_how_to_build_the_image(monkeypatch):

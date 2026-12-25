@@ -4,6 +4,7 @@ import { api, useApi, type Readiness, type Workout } from '../api'
 import { Banner, Icon, Skeleton } from '../ui'
 import { BreakForm } from './Replan'
 import { t } from '../i18n'
+import { GarminTag } from './Garmin'
 
 // Daily readiness: 0-100 score from HRV, sleep, resting HR, load and a 2-question check-in. When it
 // is low and today's session is hard, the app proposes a softer version; the athlete decides.
@@ -14,7 +15,7 @@ type View = {
   checkin: { feel?: number; legs?: number; sick?: boolean } | null
   explanation: string | null
 }
-type WRow = { date: string; sleep_score?: number; rest_hr?: number; training_readiness?: number; body_battery?: number; hrv_rmssd?: number }
+type WRow = { date: string; hrv_rmssd_source?: string; sleep_score_source?: string; rest_hr_source?: string; sleep_score?: number; rest_hr?: number; training_readiness?: number; body_battery?: number; hrv_rmssd?: number }
 
 const RLABEL = { green: t('Ready to train'), amber: t('Moderate fatigue'), red: t('Recover today'), unknown: t('Not enough data') }
 const RADVICE = {
@@ -73,7 +74,7 @@ export default function ReadinessCard({ onChanged }: { onChanged: () => void }) 
 
   return (
     <div className="card">
-      <div className="card-head"><span className="micro">{t('How you are today')}</span><a className="small" href="#ajustes/datos">{t('Measure HRV')}</a></div>
+      <div className="card-head"><span className="micro">{t('How you are today')}</span>{rows.data?.rows.some((x) => x.hrv_rmssd_source === 'garmin' || x.sleep_score_source === 'garmin' || x.rest_hr_source === 'garmin') && <GarminTag />}<a className="small" href="#ajustes/datos">{t('Measure HRV')}</a></div>
       <div className="row" style={{ gap: 14, flexWrap: 'nowrap' }}>
         <div className={`ring ready-${st}`} aria-label={r.score != null ? t('Score {n} out of 100', { n: r.score }) : undefined}>
           {r.score != null ? <b className="num" style={{ fontSize: 18 }}>{r.score}</b> : <Icon name={RICON[st]} size={24} />}

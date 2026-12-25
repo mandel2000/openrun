@@ -10,12 +10,12 @@ from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 from sqlmodel import Session
 
-from . import auth, demo, i18n, offsite, scheduler, tenancy
+from . import auth, demo, i18n, legal, offsite, scheduler, tenancy
 from . import services as S
 from .ai import coach
 from .db import get_session, init_db
@@ -520,6 +520,7 @@ class SettingsIn(BaseModel):
     notify_analysis: bool | None = None
     notify_weekly: bool | None = None
     tour_seen: bool | None = None
+    ai_consent: bool | None = None
 
 
 @app.get("/api/settings")
@@ -995,6 +996,7 @@ def readiness_proposal(body: AcceptIn, s: Session = DB):
 class GarminLogin(BaseModel):
     email: str
     password: str
+    consent: bool = False  # agreed to read data from Garmin and send workouts there
 
 
 class MfaIn(BaseModel):
@@ -1007,7 +1009,10 @@ def garmin_status(retry: bool = False, s: Session = DB):
 
 
 @app.post("/api/garmin/login")
-def garmin_login(body: GarminLogin):
+def garmin_login(body: GarminLogin, s: Session = DB):
+    if not body.consent:
+        raise HTTPException(400, _("Please accept the exchange of data with Garmin"))
+    S.meta_set(s, "garmin_consent", {"at": dt.datetime.now().isoformat(timespec="seconds")})
     try:
         return garmin.login(body.email, body.password)
     except Exception as e:  # noqa: BLE001
@@ -1137,7 +1142,7 @@ class ChatIn(BaseModel):
 @app.post("/api/chat")
 def chat(body: ChatIn, s: Session = DB):
     if not S.ai_allowed(s, "chat"):
-        return {"reply": S.ai_limit_message(s), "tools": [], "error": True}
+        return {"reply": S.ai_denied_message(s), "tools": [], "error": True}
     return coach.chat(s, body.message)
 
 
@@ -1154,7 +1159,7 @@ def chat_stream(body: ChatIn):
         with Session(engine) as s:
             try:
                 if not S.ai_allowed(s, "chat"):
-                    gen = iter([{"type": "done", "reply": S.ai_limit_message(s), "tools": [], "error": True}])
+                    gen = iter([{"type": "done", "reply": S.ai_denied_message(s), "tools": [], "error": True}])
                 elif coach.provider() == "anthropic":
                     gen = iter([{"type": "done", **coach.chat(s, body.message)}])
                 else:
@@ -1185,7 +1190,7 @@ def chat_reset(s: Session = DB):
 
 
 @app.get("/api/coach/info")
-def coach_info():
+def coach_info(s: Session = DB):
     import sys
     backend = Path(__file__).resolve().parents[1]
     public_url = os.getenv("OPENRUN_PUBLIC_URL", "")
@@ -1197,7 +1202,8 @@ def coach_info():
     build = None if image else "docker build -t openrun:local https://github.com/mandel2000/openrun.git"
     mcp = ({"remote": True, "url": public_url, "image": image or "openrun:local", "build": build} if public_url
            else {"remote": False, "command": sys.executable, "args": ["-m", "app.mcp_server"], "cwd": str(backend)})
-    return {**coach.provider_info(), "mcp": mcp, "demo": demo.is_demo(tenancy.current_user_id())}
+    return {**coach.provider_info(), "mcp": mcp, "demo": demo.is_demo(tenancy.current_user_id()),
+            "consent_needed": S.ai_consent_missing(s), "sends_to": legal.ai_name()}
 
 
 class ToolIn(BaseModel):
@@ -1440,6 +1446,13 @@ def race_calendar_event(eid: str):
         raise HTTPException(400, str(e)) from e
     except Exception as e:  # noqa: BLE001
         raise HTTPException(502, _("Could not read the race: {e}", e=e)) from e
+
+
+@app.get("/privacy", include_in_schema=False)
+@app.get("/terms", include_in_schema=False)
+def legal_page(request: Request, lang: str | None = None):
+    """Public: people (and services such as Garmin) must be able to read them without an account."""
+    return HTMLResponse(legal.page(request.url.path.strip("/"), lang), headers={"Cache-Control": "no-cache", "Vary": "Accept-Language"})
 
 
 DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"

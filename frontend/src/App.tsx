@@ -3,7 +3,8 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { api, clearCache, type GStatus, type Plan } from './api'
 import TodayPage from './pages/TodayPage'
 import type { OnbState } from './components/Onboarding'
-import PrivacySheet from './components/Privacy'
+import PrivacySheet, { LegalLinks } from './components/Privacy'
+import { GarminDerived } from './components/Garmin'
 import Tour from './components/Tour'
 import { REPO_URL } from './project'
 import { Banner, Icon, Skeleton, type IconName } from './ui'
@@ -156,7 +157,7 @@ function AuthScreen({ onOk }: { onOk: () => void }) {
         {mode === 'register' && (
           <label className="row small" style={{ textAlign: 'left', gap: 8, flexWrap: 'nowrap', alignItems: 'flex-start', cursor: 'pointer' }}>
             <input type="checkbox" checked={privacy} onChange={(e) => setPrivacy(e.target.checked)} style={{ marginTop: 3 }} required />
-            <span>{t('I have read the')} <button type="button" className="linkbtn" onClick={() => setShowPrivacy(true)}>{t('privacy notice')}</button></span>
+            <span>{t('I am 16 or over, I accept the')} <a href={`/terms?lang=${getLang()}`} target="_blank" rel="noreferrer">{t('terms of use')}</a> {t('and agree that my training and health data are used for my plan, as explained in the')} <button type="button" className="linkbtn" onClick={() => setShowPrivacy(true)}>{t('privacy notice')}</button></span>
           </label>
         )}
         <button className="btn btn-primary btn-block" disabled={busy || !username || !password || (mode === 'register' && !privacy) || (mode === 'reset' && !resetFor)}>
@@ -181,6 +182,7 @@ function AuthScreen({ onOk }: { onOk: () => void }) {
             <button key={code} type="button" className="btn btn-ghost btn-sm" aria-pressed={code === getLang()} onClick={() => setLang(code)}>{label}</button>
           ))}
         </div>
+        <LegalLinks />
       </form>
       {showPrivacy && <PrivacySheet onClose={() => setShowPrivacy(false)} />}
     </div>
@@ -306,9 +308,10 @@ export default function App() {
           {tab === 'plan' && <PlanPage plan={plan} reload={reload} />}
           {tab === 'actividades' && <ActivitiesPage />}
           {tab === 'carreras' && <RacesPage plan={plan ?? null} reload={reload} />}
-          {tab === 'progreso' && <ProgressPage />}
-          {tab === 'coach' && <CoachPage onChange={reload} />}
+          {tab === 'progreso' && <ProgressPage garmin={!!gst?.last_sync} />}
+          {tab === 'coach' && <CoachPage onChange={reload} garmin={!!gst?.last_sync} />}
           {tab === 'ajustes' && <SettingsPage onChange={synced} onGarminAuthChange={() => { reload(); loadStatus() }} me={me} onMe={loadMe} />}
+          {!!gst?.last_sync && (tab === 'hoy' || tab === 'plan') && <div style={{ marginTop: 16 }}><GarminDerived /></div>}
           </Suspense>
         </main>
       </div>

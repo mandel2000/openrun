@@ -4,6 +4,7 @@ import { api, fmtDate, fmtPace, fmtTime, garminActivityUrl, useApi, VERDICT } fr
 import ActivityAnalysisSheet from '../components/ActivityAnalysis'
 import { Banner, Empty, Icon, Segmented, Skeleton } from '../ui'
 import { t } from '../i18n'
+import { GarminTag, isGarmin } from '../components/Garmin'
 
 export type Act = {
   id: number; date: string; name: string; sport: string; distance_m: number; duration_s: number; pace_s_km?: number
@@ -51,6 +52,7 @@ export function ActFacts({ a }: { a: Act }) {
   if (run && a.elevation_gain) parts.push(<span key="e" title={t('Elevation gain')}>↑ {elev(Math.round(a.elevation_gain))} {U.m}</span>)
   if (a.avg_hr) parts.push(<span key="h" title={t('Average heart rate')}><Icon name="heart" size={12} /> {Math.round(a.avg_hr)}</span>)
   if (a.feedback?.rpe) parts.push(<span key="r" title={t('Perceived effort, 1 to 10')}>{t('Effort {n}', { n: a.feedback.rpe })}</span>)
+  if (isGarmin(a)) parts.push(<GarminTag key="g" />)
   return <div className="meta num act-facts">{parts}</div>
 }
 

@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { api, useApi } from '../api'
 import { Banner, Icon, Markdown } from '../ui'
 import { getLang, t } from '../i18n'
+import { GarminDerived } from '../components/Garmin'
 
 type Msg = { role: 'user' | 'assistant' | 'tool'; text: string; tools?: string[] }
-type Info = { provider: string; model: string; configured: boolean; demo?: boolean }
+type Info = { provider: string; model: string; configured: boolean; demo?: boolean; consent_needed?: boolean; sends_to?: string | null }
 
 const SUGGESTIONS = [
   t('Review my last week and tell me how I am doing'),
@@ -25,7 +26,7 @@ const TOOL_LABEL: Record<string, string> = {
 const CHANGES = /workout|plan|garmin|feeling|adapt|calculate|race|extra/
 const PROVIDER_NAME: Record<string, string> = { anthropic: 'Claude (API)', gemini: 'Gemini', nvidia: 'NVIDIA', ollama: 'Ollama (local)', groq: 'Groq', openrouter: 'OpenRouter', openai: 'OpenAI' }
 
-export default function CoachPage({ onChange }: { onChange: () => void }) {
+export default function CoachPage({ onChange, garmin }: { onChange: () => void; garmin: boolean }) {
   const [msgs, setMsgs] = useState<Msg[]>([])
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -92,6 +93,7 @@ export default function CoachPage({ onChange }: { onChange: () => void }) {
     }
   }
 
+  const ask = !!info.data?.consent_needed && !info.data.demo
   return (
     <div className="chat">
       <div className="row spread" style={{ marginBottom: 8 }}>
@@ -102,6 +104,7 @@ export default function CoachPage({ onChange }: { onChange: () => void }) {
         )}
         {msgs.length > 0 && <button className="btn btn-sm btn-ghost" onClick={() => api.del('/api/chat').then(() => setMsgs([]))}><Icon name="plus" size={16} />{t('New conversation')}</button>}
       </div>
+      {garmin && <div style={{ marginBottom: 8 }}><GarminDerived /></div>}
       {info.data?.demo && <Banner tone="info">{t('The AI coach is off in the demo. In your own install it reads your data and changes your plan; it can run on a free provider, locally with Ollama, or from Claude Desktop via MCP.')}</Banner>}
       {info.data && !info.data.configured && !info.data.demo && (
         <Banner>
@@ -109,7 +112,14 @@ export default function CoachPage({ onChange }: { onChange: () => void }) {
         </Banner>
       )}
       <div className="msgs" aria-live="polite">
-        {msgs.length === 0 && !info.data?.demo && (
+        {ask && (
+          <div className="card stack">
+            <b>{t('Before you start')}</b>
+            <p className="small text-2" style={{ margin: 0 }}>{t('To answer you, the coach sends your messages and the training and health data they need to {name}. It also uses them for your daily and weekly comments. You can change your mind in Settings › AI coach.', { name: info.data?.sends_to ?? '' })} <a href={`/privacy?lang=${getLang()}`} target="_blank" rel="noreferrer">{t('Privacy policy')}</a></p>
+            <button className="btn btn-primary" onClick={() => api.put('/api/settings', { ai_consent: true }).then(info.reload)}>{t('Accept and use the coach')}</button>
+          </div>
+        )}
+        {msgs.length === 0 && !info.data?.demo && !ask && (
           <div className="card">
             <p className="text-2">{t('Ask anything. The coach reads your plan, activities, HRV, load, records and races, and creates workouts with paces computed from your VDOT (never made up).')}</p>
             <div className="row">{SUGGESTIONS.map((s) => <button key={s} className="btn btn-sm btn-wrap" onClick={() => send(s)}>{s}</button>)}</div>
@@ -125,7 +135,7 @@ export default function CoachPage({ onChange }: { onChange: () => void }) {
         {busy && <div className="toolcard"><span className="chip"><Icon name="refresh" size={13} className="spin" />{status ? `${status}…` : t('Thinking…')}</span></div>}
         <div ref={end} />
       </div>
-      {!info.data?.demo && <form className="composer" onSubmit={(e) => { e.preventDefault(); send(text) }}>
+      {!info.data?.demo && !ask && <form className="composer" onSubmit={(e) => { e.preventDefault(); send(text) }}>
         <label className="sr-only" htmlFor="coach-input">{t('Message to the coach')}</label>
         <textarea id="coach-input" ref={ta} rows={1} value={text} placeholder={t('Write to the coach…')} onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(text) } }} />

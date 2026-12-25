@@ -1414,12 +1414,25 @@ def ai_usage(s: Session) -> dict:
     return {"date": today, "count": count, "limit": ai_limit(current_user_id())}
 
 
+def ai_consent_missing(s: Session) -> bool:
+    """Training and health data only go to an outside AI company once the user has agreed."""
+    from . import legal
+
+    return legal.ai_name() is not None and not get_settings(s)["ai_consent"]
+
+
+def ai_denied_message(s: Session) -> str:
+    if ai_consent_missing(s):
+        return _("Before using the coach, accept sending it your data: open the Coach tab.")
+    return ai_limit_message(s)
+
+
 def ai_allowed(s: Session, kind: str = "chat") -> bool:
     """Count one AI request for the current user; False when today's limit is reached (always in the demo)."""
     from . import demo
     from .tenancy import current_user_id
 
-    if demo.is_demo(current_user_id()):
+    if demo.is_demo(current_user_id()) or ai_consent_missing(s):
         return False
     u = ai_usage(s)
     if u["limit"] is not None and u["count"] >= u["limit"]:
@@ -1449,6 +1462,7 @@ DEFAULT_SETTINGS = {
     "notify_analysis": True,  # push: post-run analysis when a run syncs
     "notify_weekly": True,   # push: Monday weekly review
     "tour_seen": False,      # the app tour (frontend) was shown
+    "ai_consent": False,     # agreed to send data to the server's AI provider
 }
 
 

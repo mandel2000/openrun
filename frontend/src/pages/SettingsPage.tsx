@@ -10,7 +10,7 @@ import PrivacySheet from '../components/Privacy'
 import { InstallGuide } from '../components/Tour'
 
 type Athlete = { name: string; sex: string; age: number | null; max_hr: number | null; rest_hr: number | null; lthr: number | null; vdot: number | null; vdot_source: string | null; hr_zones?: { zone: number; low: number; high: number }[] }
-type CoachInfo = { provider: string; model: string; configured: boolean
+type CoachInfo = { consent_needed: boolean; sends_to: string | null; provider: string; model: string; configured: boolean
   mcp: { remote: false; command: string; args: string[]; cwd: string } | { remote: true; url: string; image: string; build: string | null } }
 
 // Personal API token for the MCP server: each user's Claude Desktop sees only their own data.
@@ -51,6 +51,7 @@ export function GarminCard({ onChange, onAuthChange = onChange, demo }: { onChan
   const [email, setEmail] = useState('')
   const [pw, setPw] = useState('')
   const [code, setCode] = useState('')
+  const [consent, setConsent] = useState(false)
   const [reconnecting, setReconnecting] = useState(false)
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad' | 'info'; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -124,7 +125,7 @@ export function GarminCard({ onChange, onAuthChange = onChange, demo }: { onChan
             <button className="btn btn-primary" disabled={busy}>{t('Verify')}</button>
           </form>
         ) : (!recovery || reconnecting) && (
-          <form onSubmit={(e) => { e.preventDefault(); go(() => api.post('/api/garmin/login', { email, password: pw })) }}>
+          <form onSubmit={(e) => { e.preventDefault(); go(() => api.post('/api/garmin/login', { email, password: pw, consent })) }}>
             <p className="small text-2" style={{ marginTop: 0 }}>{t('Use the same email and password as in the Garmin Connect app. If Garmin sends you a code by email, you\'ll enter it in the next step.')}</p>
             <p className="small muted">{t('Your password is not stored: only the session tokens, in the server\'s data folder. Unofficial Garmin API.')}</p>
             <div className="form-grid">
@@ -135,7 +136,11 @@ export function GarminCard({ onChange, onAuthChange = onChange, demo }: { onChan
                 <input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="off" data-1p-ignore data-lpignore="true" required />
               </label>
             </div>
-            <button className="btn btn-primary" style={{ marginTop: 12 }} disabled={busy}>{busy ? t('Connecting…') : reconnecting ? t('Reconnect') : t('Connect')}</button>
+            <label className="row small" style={{ marginTop: 12, gap: 8, flexWrap: 'nowrap', alignItems: 'flex-start', cursor: 'pointer' }}>
+              <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} style={{ marginTop: 3 }} required />
+              <span>{t('I agree that OpenRun reads my activities and health data from Garmin and sends my planned workouts to Garmin Connect, where Garmin\'s privacy notice applies:')} <a href="https://www.garmin.com/privacy/connect" target="_blank" rel="noreferrer">garmin.com/privacy/connect</a></span>
+            </label>
+            <button className="btn btn-primary" style={{ marginTop: 12 }} disabled={busy || !consent}>{busy ? t('Connecting…') : reconnecting ? t('Reconnect') : t('Connect')}</button>
           </form>
         )}
       </div>
@@ -459,7 +464,7 @@ function CopyBlock({ text }: { text: string }) {
 }
 
 function CoachCard({ admin }: { admin: boolean }) {
-  const { data } = useApi<CoachInfo>('/api/coach/info')
+  const { data, reload } = useApi<CoachInfo>('/api/coach/info')
   const [tab, setTab] = useState<'mcp' | 'nvidia' | 'gemini' | 'ollama' | 'api' | null>(null)
   const [token, setToken] = useState<string | null>(null)
   const [how, setHow] = useState<'docker' | 'clone'>('docker')
@@ -473,6 +478,12 @@ function CoachCard({ admin }: { admin: boolean }) {
           env: { OPENRUN_URL: data.mcp.url, OPENRUN_API_TOKEN: tk } }
       : { command: `${t('<path to repo>')}/backend/.venv/bin/python`, args: ['-m', 'app.mcp_server'],
           env: { PYTHONPATH: `${t('<path to repo>')}/backend`, OPENRUN_URL: data.mcp.url, OPENRUN_API_TOKEN: tk } }
+  const consent = data.sends_to && (
+    <label className="row small" style={{ marginTop: 10, gap: 8, flexWrap: 'nowrap', alignItems: 'flex-start', cursor: 'pointer' }}>
+      <input type="checkbox" checked={!data.consent_needed} onChange={(e) => api.put('/api/settings', { ai_consent: e.target.checked }).then(reload)} style={{ marginTop: 3 }} />
+      <span>{t('Send my messages and the training and health data they need to {name}, for the coach and for my daily and weekly comments.', { name: data.sends_to })}</span>
+    </label>
+  )
   const buildStep = data.mcp.remote && how === 'docker' && data.mcp.build && (
     <>
       <p>{t('First build the image on your computer (once, and again to update it):')}</p>
@@ -486,6 +497,7 @@ function CoachCard({ admin }: { admin: boolean }) {
       <div className="card">
         <ConnHead icon="sparkles" title={t('AI coach')} status={data.configured ? t('ready') : t('not configured')} tone={data.configured ? 'good' : 'warn'} />
         <p className="small text-2" style={{ marginTop: 10 }}>{t('Ask the coach in the Coach tab. It knows your plan, your runs and how you are, and can change workouts for you.')}</p>
+        {consent}
         <details>
           <summary className="small">{t('Advanced: use your data from Claude Desktop or Gemini CLI (MCP)')}</summary>
           <div className="small" style={{ marginTop: 8 }}>
@@ -502,6 +514,7 @@ function CoachCard({ admin }: { admin: boolean }) {
     <div className="card">
       <ConnHead icon="sparkles" title={t('AI coach')} status={`${data.provider} · ${data.configured ? t('ready') : t('not configured')}`} tone={data.configured ? 'good' : 'warn'} />
       <p className="small text-2" style={{ marginTop: 10 }}>{t('The coach runs inside OpenRun with the provider configured on the server. The tools and rules are the same in every case.')}</p>
+      {consent}
       <Segmented label={t('Coach option')} value={shown} onChange={setTab}
         options={[['nvidia', t('Free NVIDIA')], ['gemini', t('Free Gemini')], ['api', t('Paid API')], ['ollama', t('Local Ollama')], ['mcp', t('Outside the app (MCP)')]]} />
       <div style={{ marginTop: 12 }} className="small">
