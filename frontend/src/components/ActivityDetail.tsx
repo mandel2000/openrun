@@ -3,6 +3,7 @@ import { Area, AreaChart, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, 
 import { api, fmtPace, fmtTime } from '../api'
 import { Banner, Icon, Skeleton } from '../ui'
 import { t } from '../i18n'
+import { smooth } from '../streams'
 
 const RouteMap = lazy(() => import('./RouteMap'))
 
@@ -24,14 +25,6 @@ function tokens() {
 
 // start and finish within ~150 m: one marker
 const loop = (c: [number, number][]) => Math.hypot(c[0][0] - c[c.length - 1][0], (c[0][1] - c[c.length - 1][1]) * Math.cos(c[0][0] * Math.PI / 180)) < 0.00135
-
-// rolling mean to tame GPS pace noise
-function smooth(v: (number | null)[], w = 5) {
-  return v.map((_, i) => {
-    const win = v.slice(Math.max(0, i - w), i + w + 1).filter((x): x is number => x != null && x > 0)
-    return win.length ? win.reduce((a, b) => a + b, 0) / win.length : null
-  })
-}
 
 // total descent from the altitude stream, ignoring sub-metre GPS/baro jitter
 function descent(ele?: (number | null)[]) {
