@@ -1,10 +1,12 @@
 name: CI
 
-# Every push to main and every pull request: lint, backend tests, frontend type-check and build.
+# Every push to main, every pull request and every release (called from release.yml): versions and
+# changelog, lint, backend tests, frontend tests and build, and the image starts and answers.
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -32,6 +34,19 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
+      - name: Versions and changelog agree
+        run: python ../scripts/release.py check
+      - name: The change is in the changelog
+        # a visible change (feat, fix, perf) adds its line under [Unreleased]
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ github.event.pull_request.title }}
+          FILES: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files
+        run: |
+          case "$TITLE" in feat*|fix*|perf*) ;; *) echo "not needed for this type of change"; exit 0;; esac
+          gh api "$FILES" --paginate -q '.[].filename' | grep -qx CHANGELOG.md \
+            || { echo "::error::Add a line for this change to CHANGELOG.md, under [Unreleased]"; exit 1; }
       - run: uv sync --locked
       - name: Lint (ruff)
         run: uv run --no-sync ruff check .
@@ -66,7 +81,7 @@ jobs:
         run: npm run build
 
   docker:
-    # the image must keep building (release.yml publishes it from tags)
+    # the image must build and start (release.yml publishes it from tags)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -75,6 +90,14 @@ jobs:
       - uses: docker/build-push-action@v7
         with:
           context: .
-          push: false
+          load: true
+          tags: openrun:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: It starts and answers with its version
+        run: |
+          docker run -d --name openrun -p 8000:8000 -e OPENRUN_PASSWORD="$(openssl rand -hex 16)" openrun:ci
+          for i in $(seq 30); do curl -fsS localhost:8000/api/health -o health.json && break; sleep 1; done
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' backend/pyproject.toml)
+          grep -q "\"version\":\"$v\"" health.json && curl -fsS localhost:8000/ | grep -q '<div id="root">' \
+            || { docker logs openrun; exit 1; }

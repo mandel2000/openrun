@@ -953,6 +953,7 @@ export const es: Record<string, string> = {
   '{n} upcoming workouts in your calendar': '{n} próximos entrenos en tu calendario',
   'Send now': 'Enviar ahora',
   'Experimental': 'Experimental',
+  'What is new in version {v}': 'Novedades de la versión {v}',
   "Reconnect required": "Sesión rechazada",
   "Temporarily unavailable": "No disponible temporalmente",
   "Reconnect": "Volver a conectar",

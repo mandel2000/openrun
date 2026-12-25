@@ -165,6 +165,8 @@ Stop the app, replace `openrun.db` with the restored file (and delete `openrun.d
 
 **SQLite or Postgres?** SQLite in the volume is enough for a household or a group of friends: zero maintenance and no extra RAM. For more, set `OPENRUN_DATABASE_URL` (e.g. `postgresql+psycopg://…`); the driver is included. Use a UTF-8 database.
 
+**Which version is running?** At the bottom of *Settings*, or `curl https://your-server/api/health`. What changed in each one, with upgrade notes: [CHANGELOG.md](../CHANGELOG.md) and [releases](https://github.com/mandel2000/openrun/releases).
+
 ## Sharing the server with friends
 
 - **Invite**: *Settings › Users › Create invitation* and send the link (single use, expires in 14 days). On a phone, *Send* opens the share sheet.

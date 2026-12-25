@@ -24,6 +24,7 @@ from .integrations import intervals, orycron, zepp
 from .integrations.garmin import auth_error_message, garmin, workout_to_garmin
 from .training import load
 from .training.vdot import RACE_DISTANCES_M, parse_time, race_predictions, training_paces, vdot_from_race
+from .version import VERSION
 
 
 @asynccontextmanager
@@ -38,7 +39,7 @@ async def lifespan(_: FastAPI):
     stop.set()
 
 
-app = FastAPI(title="OpenRun", lifespan=lifespan)
+app = FastAPI(title="OpenRun", version=VERSION, lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
                    allow_methods=["*"], allow_headers=["*"])
 DB = Depends(get_session)
@@ -85,7 +86,7 @@ def health(deep: bool = False):
     """Liveness for Docker/Coolify. deep=1 (uptime monitor) also checks the database and that the
     background scheduler is still ticking; any problem answers 503."""
     if not deep:
-        return {"ok": True}
+        return {"ok": True, "version": VERSION}
     from sqlalchemy import text
 
     from .db import engine
@@ -104,7 +105,7 @@ def health(deep: bool = False):
             problems.append(f"scheduler stalled ({int(age)} s without running)")
     if st.get("backup_error"):
         problems.append(f"backup: {st['backup_error']}")
-    body = {"ok": not problems, "problems": problems, "scheduler": {k: st.get(k) for k in ("running", "last_tick", "last_backup")}}
+    body = {"ok": not problems, "version": VERSION, "problems": problems, "scheduler": {k: st.get(k) for k in ("running", "last_tick", "last_backup")}}
     return body if not problems else JSONResponse(body, status_code=503)
 
 
