@@ -5,6 +5,7 @@ import tempfile
 os.environ.setdefault("OPENRUN_DB", os.path.join(tempfile.mkdtemp(), "auto.db"))
 os.environ["OPENRUN_SCHEDULER"] = "0"
 
+import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlmodel import Session  # noqa: E402
 
@@ -292,6 +293,7 @@ def test_multi_user_isolation(monkeypatch):
     assert friend.get("/api/athlete").status_code == 401
 
 
+@pytest.mark.skipif(engine.dialect.name != "sqlite", reason="only SQLite files predate multi-user")
 def test_single_user_db_migrates_to_admin(tmp_path):
     import sqlite3
 

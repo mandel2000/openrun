@@ -123,7 +123,7 @@ Avisos: entreno del día tras la rutina de la mañana, análisis de cada carrera
 
 ## Base de datos: ¿SQLite o Postgres?
 
-SQLite en el volumen es suficiente para un solo atleta: cero mantenimiento, sin RAM extra y copia diaria automática. Postgres solo compensa con varios usuarios o varias instancias; en ese caso basta `OPENRUN_DATABASE_URL` (añadiendo el driver `psycopg[binary]`). No reutilices la base de datos de otra app.
+SQLite en el volumen es suficiente para un solo atleta: cero mantenimiento, sin RAM extra y copia diaria automática. Postgres solo compensa con varios usuarios o varias instancias; en ese caso basta `OPENRUN_DATABASE_URL` (el driver ya va incluido; la base debe ser UTF-8). No reutilices la base de datos de otra app.
 
 ## Migrar los datos desde el Mac
 
