@@ -17,6 +17,9 @@ Principles (see docs/science.md for full references):
   running days, and a ceiling by goal and level (a 10K needs 13-16 km, not 20: Higdon's
   intermediate 10K peaks at 8 miles; 8-14 miles / 1.5-2 h in most 10K plans). Long runs with
   faster running are a bit shorter, and the distance alternates once it reaches the ceiling.
+  Half marathon on a low volume: the share grows up to ~46-48% so the long run builds toward 16 km
+  (Higdon's novice half: 10 miles; longer longest runs go with faster times and not with more
+  injuries, Fokkema et al. 2020).
 - Easy days are not all equal: a shorter day after hard work, a medium-long run midweek
   (Pfitzinger), and the hard day moves between the valid weekdays from week to week. Less
   monotony at the same load (Foster 1998), always keeping hard days apart (Bowerman's hard/easy).
@@ -101,6 +104,10 @@ DEFAULT_RUN_OFFSETS = {1: [6], 2: [2, 6], 3: [1, 3, 6], 4: [1, 3, 5, 6], 5: [1, 
 FREQ_VOLUME = {1: 0.35, 2: 0.55, 3: 0.7, 4: 0.85, 5: 0.95, 6: 1.0, 7: 1.0}
 MIN_START_KM = {1: 5, 2: 8, 3: 12, 4: 16, 5: 20, 6: 25, 7: 30}
 LONG_SHARE = {1: 1.0, 2: 0.55, 3: 0.40, 4: 0.34, 5: 0.30, 6: 0.27, 7: 0.25}
+# Half marathon on a low weekly volume: the shares above would peak at ~10 km. The long run takes a
+# growing share of the week (never over the max) until it reaches the distance to build toward.
+HALF_LONG_TARGET_KM = 16
+HALF_LONG_SHARE_MAX = {3: 0.48, 4: 0.46, 5: 0.40, 6: 0.36, 7: 0.33}
 SPIKE_WINDOW = 4  # weeks: Frandsen compares with the longest run of the previous 30 days
 SESSION_SPIKE = 1.10  # max ratio vs the longest run so far (Frandsen 2025)
 
@@ -311,6 +318,11 @@ TAPER_SETS = {  # short sharpening sets at goal pace (Bosquet 2007: keep intensi
 def _label(goal: str) -> str:
     zone, label = RACE_ZONE[goal]
     return label or (_("half marathon") if goal == "half" else _("marathon"))
+
+
+def _plan_name(goal: str, n_weeks: int) -> str:
+    label = _("Base plan") if goal == "base" else _label(goal)
+    return _("{goal} in {n} weeks", goal=label[:1].upper() + label[1:], n=n_weeks)
 
 
 def _families(c: _Ctx) -> dict[str, list[tuple[str, Builder]]]:
@@ -777,6 +789,9 @@ def generate_plan(req: PlanRequest) -> dict:
         if req.effort == "easy" and n_days > 1 and style in ("surges", "progressive"):
             style = "strides"  # in easy mode the long run is always relaxed
         want = vol * share
+        if req.goal == "half" and n_days >= 3 and phase != "taper":
+            progress = min(1.0, (wi + 1) / max(1, n_weeks - len(TAPER["half"])))
+            want = max(want, min(HALF_LONG_TARGET_KM * mode.long, vol * (share + (HALF_LONG_SHARE_MAX[n_days] - share) * progress)))
         ceiling = min(cap_km, long_cap_by_time)
         if style in ("surges", "progressive") or (want >= ceiling and wk_in_phase % 2 and n_days > 1):
             want *= 0.9  # long runs with faster running are shorter; at the ceiling, alternate longer and shorter
@@ -800,13 +815,16 @@ def generate_plan(req: PlanRequest) -> dict:
         if not n_easy and n_days > 1:  # nowhere else to put the volume: the long run takes it (within its caps)
             long_km = max(long_km, min(vol - q_km, cap_km, long_cap_by_time, spike_cap))
 
-        long_km = math.floor(long_km * 2) / 2  # round down: never round past the spike limit
+        # round down: never round past the spike limit. A short long run still building toward the half
+        # keeps its decimals, because losing up to 0.5 km every week would stall it.
+        building = req.goal == "half" and phase != "taper" and long_km < 12
+        long_km = math.floor(long_km * 10 + 1e-6) / 10 if building else math.floor(long_km * 2) / 2
         if style == "fast":
             fast_zone = "marathon" if req.goal == "marathon" else "half"
             lw = W.long_run(paces, long_km, fast_finish_km=round(min(16 if req.goal == "marathon" else 8, long_km * fast_share)),
-                            fast_zone=fast_zone)
+                            fast_zone=fast_zone, exact=building)
         else:
-            lw = W.long_run(paces, long_km, style=style)
+            lw = W.long_run(paces, long_km, style=style, exact=building)
         lw.family, lw.variant = "long", style
         if lw.intensity != "low" and len(quality) > 1:
             # Long run already carries race-pace work: keep only 2 hard days/week (80/20)
@@ -900,7 +918,7 @@ def generate_plan(req: PlanRequest) -> dict:
 
     final_vdot = weeks[-1].vdot
     return {
-        "name": req.name or f"Plan {req.goal} ({n_weeks} semanas)",
+        "name": req.name or _plan_name(req.goal, n_weeks),
         "goal": req.goal,
         "level": req.level,
         "effort": req.effort,

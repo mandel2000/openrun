@@ -866,4 +866,7 @@ export const es: Record<string, string> = {
   'Fast distance': 'Distancia rápida',
   'This browser cannot create the image.': 'Este navegador no puede crear la imagen.',
   'The route is too short to hide its start and finish.': 'El recorrido es demasiado corto para ocultar la salida y la llegada.',
+  '{n}% of reps in range': '{n}% series en rango',
+  '{n}% vs target': '{n}% vs objetivo',
+  '{n} bpm in reps': '{n} ppm en series',
 }

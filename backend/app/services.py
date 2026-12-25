@@ -95,7 +95,12 @@ def create_plan(s: Session, params: dict) -> dict:
     for old in s.exec(select(Plan).where(Plan.active == True)).all():  # noqa: E712
         old.active = False
         s.add(old)
-        for pw in s.exec(select(PlannedWorkout).where(PlannedWorkout.plan_id == old.id, PlannedWorkout.status == "planned")).all():
+        for pw in s.exec(select(PlannedWorkout).where(PlannedWorkout.plan_id == old.id, PlannedWorkout.status.in_(["planned", "modified"]))).all():
+            if pw.garmin_workout_id and pw.date >= dt.date.today().isoformat():  # don't leave the old plan on the watch
+                try:
+                    garmin.delete_workout(pw.garmin_workout_id)
+                except Exception:  # noqa: BLE001 - not connected or already gone in Connect
+                    pass
             s.delete(pw)
     plan = Plan(name=summary["name"], goal=summary["goal"],
                 request={k: v if v is None or isinstance(v, (bool, int, float, list)) else str(v) for k, v in params.items()},
@@ -109,6 +114,10 @@ def create_plan(s: Session, params: dict) -> dict:
     plan.summary = {**plan.summary, "weeks": [{k: v for k, v in wk.items() if k != "workouts"} for wk in summary["weeks"]]}
     s.add(plan)
     s.commit()
+    last = max((w["date"] for wk in summary["weeks"] for w in wk["workouts"]), default="")
+    for r in s.exec(select(Race).where(Race.date >= max(summary["start_date"], dt.date.today().isoformat()), Race.date < last,
+                                       Race.priority.in_(["B", "C"]))).all():
+        apply_race(s, r)  # tune-up races already on the calendar shape the new plan too
     return plan_overview(s)
 
 

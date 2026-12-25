@@ -12,6 +12,8 @@ All notable changes to OpenRun are documented here. The format follows [Keep a C
 - Mobile: Activities takes the Coach slot in the bottom bar; the coach is one tap away in the top bar.
 
 ### Fixed
+- Half-marathon plans on a low weekly volume build the long run toward 16 km instead of stopping around 10 km, still within +10% per run.
+- A new plan replaces every pending session of the old one (also the changed ones), removes them from the Garmin calendar and keeps the tune-up races already added.
 - Today showed *Week 0/11* with no phase when there were workouts before the plan's first week.
 
 ## [0.2.0] - 2026-10-29

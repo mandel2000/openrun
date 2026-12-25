@@ -391,4 +391,6 @@ ES = {
     "The second longest run of the week, at easy pace: more endurance without another hard day (Pfitzinger's medium-long run). Keep it conversational.": 'La segunda salida más larga de la semana, a ritmo suave: más resistencia sin añadir otro día duro (el rodaje medio-largo de Pfitzinger). Mantén un ritmo que te permita hablar.',
     '{goal} test (time trial)': 'Test de {goal} (contrarreloj)',
     '{reps}×400 m with 200 m float': '{reps}×400 m con 200 m flotando',
+    "{goal} in {n} weeks": "{goal} en {n} semanas",
+    "Base plan": "Plan base",
 }

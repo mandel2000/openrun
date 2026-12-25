@@ -61,6 +61,20 @@ def test_plan_principles(goal, days, level, km):
         assert weeks[-1]["phase"] == "taper"
 
 
+@pytest.mark.parametrize("days,km,longest,reach", [(4, 20, 6, 11.5), (3, 24, 10, 14.5), (5, 35, 12, 15)])
+def test_half_long_run_builds_up_on_low_volume(days, km, longest, reach):
+    plan = generate_plan(PlanRequest(goal="half", start_date=dt.date(2026, 12, 28), weeks=12, days_per_week=days, vdot=41,
+                                     current_weekly_km=km, longest_recent_run_km=longest))
+    longs = [longest]
+    for w in plan["weeks"][:-1]:
+        runs = [x["distance_km"] for x in w["workouts"] if x["sport"] == "running"]
+        assert max(runs) <= max(longs[-4:]) * 1.1 + 0.06, f"week {w['index']}: single-run spike"
+        if w["phase"] != "taper":
+            assert max(runs) <= 0.5 * sum(runs) and w["low_intensity_pct"] >= 70
+        longs.append(max(runs))
+    assert max(longs) >= reach
+
+
 def test_race_date_alignment():
     plan = generate_plan(PlanRequest(goal="half", start_date=dt.date(2026, 11, 2), race_date=dt.date(2027, 2, 14),
                                      days_per_week=4, current_weekly_km=30))
