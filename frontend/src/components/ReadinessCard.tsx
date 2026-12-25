@@ -72,7 +72,7 @@ export default function ReadinessCard({ onChanged }: { onChanged: () => void }) 
 
   return (
     <div className="card">
-      <div className="card-head"><span className="micro">{t('How you are today')}</span><a className="small" href="#ajustes">{t('Measure HRV')}</a></div>
+      <div className="card-head"><span className="micro">{t('How you are today')}</span><a className="small" href="#ajustes/datos">{t('Measure HRV')}</a></div>
       <div className="row" style={{ gap: 14, flexWrap: 'nowrap' }}>
         <div className={`ring ready-${st}`} aria-label={r.score != null ? t('Score {n} out of 100', { n: r.score }) : undefined}>
           {r.score != null ? <b className="num" style={{ fontSize: 18 }}>{r.score}</b> : <Icon name={RICON[st]} size={24} />}
@@ -83,18 +83,6 @@ export default function ReadinessCard({ onChanged }: { onChanged: () => void }) 
         </div>
       </div>
 
-      {!!r.components?.length && (
-        <div className="rparts">
-          {r.components.map((c) => (
-            <div key={c.key} className="rpart">
-              <span className="small">{c.label}</span>
-              <div className="progress" aria-hidden><span style={{ width: `${c.score}%`, background: tone(c.score) }} /></div>
-              <span className="small muted num">{c.value}</span>
-            </div>
-          ))}
-        </div>
-      )}
-      {!!r.reasons.length && <ul className="small text-2" style={{ margin: '8px 0', paddingLeft: 18 }}>{r.reasons.map((x) => <li key={x}>{x}</li>)}</ul>}
 
       {view.proposal && (
         <div className="proposal">
@@ -133,9 +121,21 @@ export default function ReadinessCard({ onChanged }: { onChanged: () => void }) 
         </div>
       )}
 
-      {(last || r.hrv_7d) && (
+      {(last || r.hrv_7d || !!r.components?.length || !!r.reasons.length) && (
         <details className="details-plain" style={{ marginTop: 12 }}>
-          <summary className="small">{t('Details')}</summary>
+          <summary className="small">{t('Why this score')}</summary>
+          {!!r.components?.length && (
+            <div className="rparts">
+              {r.components.map((c) => (
+                <div key={c.key} className="rpart">
+                  <span className="small">{c.label}</span>
+                  <div className="progress" aria-hidden><span style={{ width: `${c.score}%`, background: tone(c.score) }} /></div>
+                  <span className="small muted num">{c.value}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          {!!r.reasons.length && <ul className="small text-2" style={{ margin: '8px 0', paddingLeft: 18 }}>{r.reasons.map((x) => <li key={x}>{x}</li>)}</ul>}
           {r.hrv_7d && <p className="small muted num" style={{ margin: '8px 0' }}>{t('HRV 7-day average {v} ms (your normal range {lo}–{hi} ms).', { v: r.hrv_7d, lo: r.swc_low ?? '–', hi: r.swc_high ?? '–' })}</p>}
           {last && (
             <div className="mini-stats" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>

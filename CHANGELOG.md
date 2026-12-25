@@ -12,6 +12,7 @@ All notable changes to OpenRun are documented here. The format follows [Keep a C
 - Pages show the last data at once and refresh it in the background. The font is served by OpenRun instead of Google Fonts.
 
 ### Changed
+- Phone layout: Today shows the session, then how you are (with the check-in) and then the week, and the reasons behind the score are folded. Plan starts at the current week, with past weeks one tap away. Settings is split into Account, Data, Training, App and Admin. Activities are grouped by month with totals, 15 at a time.
 - **Activities** is now its own section (it was the last tab of Progress), with 3 or 12 months of history and totals for distance, time and elevation gain. Each row shows distance, time, pace, climb and heart rate.
 - Every activity opens with a summary: distance, time, average pace, elevation gain and loss, average/max HR and cadence. The elevation profile comes right after the map.
 - Plain language instead of jargon: intensity words instead of Z1–Z6, *Fitness / Fatigue / Freshness / Load vs usual* instead of CTL / ATL / TSB / ACWR (with a one-line explanation), *How you are today* with advice instead of raw HRV numbers, and the plan header shows the estimated goal time instead of VDOT.

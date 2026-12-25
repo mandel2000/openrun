@@ -382,6 +382,7 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
   const today = iso(new Date())
   const current = plan?.weeks.find((w) => w.start <= today && today <= w.end)?.index ?? plan?.weeks.find((w) => w.start > today)?.index ?? 1
   const [openW, setOpenW] = useState<Set<number>>(() => new Set([current]))
+  const [showPast, setShowPast] = useState(false)
   const [toast, setToast] = useState<{ tone: 'ok' | 'bad' | 'info'; text: string } | null>(null)
   const onDrop = useCallback(async (w: Workout, date: string) => {
     setToast({ tone: 'info', text: t('Moving “{title}”…', { title: w.title }) })
@@ -406,6 +407,7 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
   if (plan === undefined) return <div className="stack"><Skeleton h={120} /><Skeleton h={160} /><Skeleton h={64} /><Skeleton h={64} /></div>
   if (!plan || creating) return <PlanForm initial={planPrefs(plan)} onCreated={() => { setCreating(false); reload() }} onCancel={plan ? () => setCreating(false) : undefined} />
 
+  const past = plan.weeks.filter((w) => w.end < today && w.index < current)
   const firstUpcoming = plan.weeks.find((w) => w.end >= today)
   const pushWeek = async (week: PlanWeek) => {
     setBusy(true)
@@ -421,6 +423,7 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
     } finally { setBusy(false) }
   }
   const scrollTo = (i: number) => {
+    if (past.some((w) => w.index === i)) setShowPast(true)
     setOpenW((s) => new Set(s).add(i))
     setTimeout(() => document.getElementById(`week-${i}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
   }
@@ -441,7 +444,7 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
                 : <span className="num">{t('Starting VDOT')} {plan.vdot_start}{plan.vdot_goal ? ` → ${plan.vdot_goal}` : ''}</span>}
             </div>
           </div>
-          <div className="row">
+          <div className="row plan-actions">
             {firstUpcoming && <button className="btn btn-primary" disabled={busy} onClick={() => pushWeek(firstUpcoming)}><Icon name="watch" />{firstUpcoming.index >= 1 ? t('Send week {n} to watch', { n: firstUpcoming.index }) : t('Send this week to watch')}</button>}
             <button className="btn" onClick={() => setCreating(true)}>{t('New plan')}</button>
           </div>
@@ -465,7 +468,12 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
         </details>
       </div>
       <div>
-        {plan.weeks.map((w) => (
+        {past.length > 0 && (
+          <button className="btn btn-ghost btn-sm past-weeks" aria-expanded={showPast} onClick={() => setShowPast(!showPast)}>
+            <Icon name="chevronDown" size={16} />{showPast ? t('Hide past weeks') : t('Show past weeks ({n})', { n: past.length })}
+          </button>
+        )}
+        {plan.weeks.filter((w) => showPast || !past.includes(w)).map((w) => (
           <WeekRow key={w.index} w={w} current={w.index === current} open={openW.has(w.index)} onPick={setPick} onAdd={(week, date) => setAdd({ week, date })} dnd={dnd}
             toggle={() => setOpenW((s) => { const n = new Set(s); if (n.has(w.index)) n.delete(w.index); else n.add(w.index); return n })} />
         ))}
