@@ -1338,7 +1338,16 @@ def race_calendar_event(eid: str):
 
 DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 if DIST.exists():
-    app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")
+    class HashedFiles(StaticFiles):
+        """Vite puts a content hash in every file name under /assets: browsers can keep them forever."""
+
+        async def get_response(self, path, scope):
+            r = await super().get_response(path, scope)
+            if r.status_code in (200, 304):
+                r.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            return r
+
+    app.mount("/assets", HashedFiles(directory=DIST / "assets"), name="assets")
 
     @app.get("/{path:path}")
     def spa(path: str):

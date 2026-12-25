@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { addDays, api, DAY_NAMES, daysBetween, DIST_LABEL, EFFORT_LABEL, EFFORTS, fmtDate, iso, PHASE_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type Effort, type PaceRange, type Plan, type PlanWeek, type Race, type Workout } from '../api'
 import WorkoutDetail from '../components/WorkoutDetail'
 import { DragGhost, useWorkoutDrag } from '../components/dnd'
@@ -230,45 +229,31 @@ function PhaseTimeline({ plan, races }: { plan: Plan; races: Race[] }) {
   )
 }
 
-function useTokens() {
-  const read = () => {
-    const cs = getComputedStyle(document.documentElement)
-    const g = (k: string) => cs.getPropertyValue(k).trim()
-    return { accent: g('--accent'), track: g('--surface-3'), muted: g('--muted'), border: g('--border') }
-  }
-  const [t, setT] = useState(read)
-  useEffect(() => {
-    const mq = window.matchMedia('(prefers-color-scheme: dark)')
-    const on = () => setT(read())
-    mq.addEventListener('change', on)
-    const mo = new MutationObserver(on)
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
-    return () => { mq.removeEventListener('change', on); mo.disconnect() }
-  }, [])
-  return t
-}
-
+/** Weekly km, planned (grey) and done (accent). Plain HTML: tapping a bar opens that week. */
 function VolumeChart({ plan, onPick }: { plan: Plan; onPick: (i: number) => void }) {
-  const c = useTokens()
-  const data = plan.weeks.map((w) => ({ name: `${t('W')}${w.index}`, index: w.index, plan: w.planned_km, done: w.done_km, low: w.low_intensity_pct }))
+  const top = Math.max(10, ...plan.weeks.map((w) => Math.max(w.planned_km, w.done_km)))
+  const step = [5, 10, 15, 20, 25, 30, 40, 50].find((x) => top / x <= 3) ?? 60
+  const max = Math.ceil(top / step) * step
+  const ticks = Array.from({ length: max / step + 1 }, (_, i) => i * step)
+  const every = Math.ceil(plan.weeks.length / 9)
   return (
-    <ResponsiveContainer width="100%" height={150}>
-      <BarChart data={data} margin={{ top: 8, right: 4, left: 0, bottom: 0 }} barGap={-14}
-        onClick={(e) => {
-          // Recharts 3 reports the bar's index (activeTooltipIndex); 2.x passed the payload
-          const ev = e as { activeTooltipIndex?: number | string | null; activePayload?: { payload: { index: number } }[] } | null
-          const i = ev?.activePayload?.[0]?.payload.index ?? (ev?.activeTooltipIndex != null ? data[+ev.activeTooltipIndex]?.index : undefined)
-          if (i) onPick(i)
-        }}>
-        <XAxis dataKey="name" stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} />
-        <YAxis stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} width={48} tickFormatter={(v) => `${v}\u00a0km`} />
-        <Tooltip cursor={{ fill: c.border, opacity: 0.4 }} contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, color: 'var(--text)' }}
-          formatter={(v, n) => [`${v} km`, n === 'plan' ? t('Planned') : t('Done')]}
-          labelFormatter={(l, p) => `${l} · ${t('{pct}% low intensity', { pct: p?.[0]?.payload?.low ?? '' })}`} />
-        <Bar dataKey="plan" fill={c.track} radius={[4, 4, 0, 0]} barSize={14} />
-        <Bar dataKey="done" fill={c.accent} radius={[4, 4, 0, 0]} barSize={14} />
-      </BarChart>
-    </ResponsiveContainer>
+    <div className="vol">
+      <div className="vol-axis num" aria-hidden>{ticks.map((x) => <span key={x} style={{ bottom: `${(x / max) * 100}%` }}>{x} km</span>)}</div>
+      <div className="vol-bars">
+        {plan.weeks.map((w, i) => {
+          const label = `${t('W')}${w.index}: ${t('Planned')} ${w.planned_km} km, ${t('Done')} ${w.done_km} km · ${t('{pct}% low intensity', { pct: w.low_intensity_pct })}`
+          return (
+            <button key={w.index} type="button" className="vol-week" aria-label={label} title={label} onClick={() => onPick(w.index)}>
+              <span className="vol-col">
+                <i style={{ height: `${(w.planned_km / max) * 100}%` }} />
+                <i className="done" style={{ height: `${(w.done_km / max) * 100}%` }} />
+              </span>
+              <span className="vol-x num">{i % every === 0 ? `${t('W')}${w.index}` : ''}</span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
   )
 }
 

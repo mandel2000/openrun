@@ -53,7 +53,7 @@ export function ActFacts({ a }: { a: Act }) {
 
 export default function ActivitiesPage() {
   const [days, setDays] = useState<'90' | '365'>('90')
-  const { data, loading, reload } = useApi<Act[]>(`/api/activities?days=${days}`)
+  const { data, loading, error, reload } = useApi<Act[]>(`/api/activities?days=${days}`)
   const [upMsg, setUpMsg] = useState<string | null>(null)
   const [f, setF] = useState<'running' | 'strength_training' | 'all'>('running')
   const [open, setOpen] = useState<Act | null>(null)
@@ -72,7 +72,7 @@ export default function ActivitiesPage() {
         <UploadActivity onDone={(m) => { setUpMsg(m); reload() }} />
       </div>
       {upMsg && <Banner tone={upMsg.startsWith('Error') ? 'bad' : 'ok'}>{upMsg}</Banner>}
-      {loading && !data ? <Skeleton h={320} /> : (
+      {error && !data ? <Banner tone="bad">{error}</Banner> : loading && !data ? <Skeleton h={320} /> : (
         <>
           {list.length > 0 && (
             <div className="mini-stats">

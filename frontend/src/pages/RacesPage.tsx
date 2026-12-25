@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { api, fmtDate, fmtKm, fmtTime, iso, useApi, type Plan, type Race } from '../api'
 import { Banner, Empty, Icon, Segmented, Sheet, Skeleton } from '../ui'
 import { PlanForm, planPrefs } from './PlanPage'
-import RaceStrategy from '../components/RaceStrategy'
 import { t } from '../i18n'
+
+const RaceStrategy = lazy(() => import('../components/RaceStrategy'))
 
 type CalItem = { external_id: string; name: string; date: string | null; status: string; url: string; running: boolean }
 type CalEvent = { external_id: string; url: string; date: string | null; time: string | null; location: string | null; price: string | null; route: string | null; distances_km: number[] }
@@ -193,7 +194,7 @@ export default function RacesPage({ plan, reload }: { plan: Plan | null; reload:
   const past = (data ?? []).filter((r) => r.days_to_go < 0).reverse()
   const planWeek = (d: string) => plan?.weeks.find((w) => w.start <= d && d <= w.end)?.index
 
-  if (strategy) return <RaceStrategy race={strategy} onBack={() => { setStrategy(null); if (window.location.hash.includes('/')) window.location.hash = 'carreras' }} />
+  if (strategy) return <Suspense fallback={<Skeleton h={320} />}><RaceStrategy race={strategy} onBack={() => { setStrategy(null); if (window.location.hash.includes('/')) window.location.hash = 'carreras' }} /></Suspense>
   return (
     <div className="stack">
       <div className="row spread">

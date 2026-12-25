@@ -869,4 +869,6 @@ export const es: Record<string, string> = {
   '{n}% of reps in range': '{n}% series en rango',
   '{n}% vs target': '{n}% vs objetivo',
   '{n} bpm in reps': '{n} ppm en series',
+  'No connection. Try again when you are online.': 'Sin conexión. Inténtalo cuando vuelvas a tener.',
+  'You are offline: this is the last saved copy. Changes need a connection.': 'Sin conexión: ves la última copia guardada. Para hacer cambios necesitas conexión.',
 }

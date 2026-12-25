@@ -41,7 +41,7 @@ The model chooses *what* to do (a 6×800 m session, move the long run…); the s
 
 ## Frontend (`frontend/src/`)
 
-React + TypeScript + Vite, no UI framework. `pages/` are the six tabs (Today, Plan, Races, Progress, Coach, Settings); `components/` the shared pieces; `api.ts` the typed API client; `i18n.ts` + `locales/` the translations (`t()`); `index.css` the design tokens (light and dark). Charts use Recharts, maps Leaflet. The service worker (`public/sw.js`) only handles push notifications.
+React + TypeScript + Vite, no UI framework. `pages/` are the six tabs (Today, Plan, Races, Progress, Coach, Settings); `components/` the shared pieces; `api.ts` the typed API client; `i18n.ts` + `locales/` the translations (`t()`); `index.css` the design tokens (light and dark). Charts use Recharts, maps Leaflet. Pages and charts are loaded on demand. The service worker (`public/sw.js`) handles push notifications and an offline copy: the network always goes first, and the saved page and data are only used without a connection.
 
 ## Tests
 
