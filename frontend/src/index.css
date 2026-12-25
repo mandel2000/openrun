@@ -540,3 +540,8 @@ body.dragging, body.dragging * { cursor: grabbing !important; -webkit-user-selec
   .seg-multi button { padding-inline: 2px; font-size: 13px; }
   a.btn { max-width: 100%; white-space: normal; }
 }
+
+/* the text flows around the button instead of under it */
+.copy-block { display: flow-root; background: var(--surface-2); border-radius: 10px; padding: 12px; margin: 8px 0; }
+.copy-block .btn { float: right; margin: -6px -6px 4px 8px; }
+.copy-block pre { margin: 0; font-size: 12px; overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -4,6 +4,10 @@ All notable changes to OpenRun are documented here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Fixed
+- Docker instructions no longer point to an image that cannot be downloaded: Docker Compose builds it from your checkout (upgrade with `git pull && docker compose up -d --build`; `OPENRUN_VERSION` is gone), and *Settings › Coach* shows how to build it for the MCP server.
+- The *Copy* button no longer covers the text in *Settings* on small screens.
+
 ## [0.3.0] - 2026-12-25
 
 A new plan generator with three effort modes, pain and effort tracking, cross-training, images to share and a much clearer app on the phone. The Garmin connection is quieter, tidier and more reliable.

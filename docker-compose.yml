@@ -1,11 +1,12 @@
 # Self-hosting with Docker Compose:
 #   cp .env.example .env   # set at least OPENRUN_PASSWORD
 #   docker compose up -d   # http://localhost:8000 (put a TLS reverse proxy in front on a server)
-# Uses the published image; `docker compose build` builds it from this repository instead.
+# The image is built from this checkout. To upgrade: git pull && docker compose up -d --build
 services:
   openrun:
-    image: ghcr.io/mandel2000/openrun:${OPENRUN_VERSION:-latest}
+    image: openrun:local
     build: .
+    pull_policy: build
     restart: unless-stopped
     env_file:
       - path: .env

@@ -109,10 +109,10 @@ Maintainers release from an up-to-date `main`:
 1. `git switch -c chore/release-X.Y.Z && python scripts/release.py prepare X.Y.Z`. It moves *Unreleased* to the new version with today's date and bumps `pyproject.toml`, `uv.lock`, `package.json` and `package-lock.json`.
 2. Edit that section: group and shorten the entries, start with one or two sentences on what matters, and add **Upgrade notes** if anything needs attention.
 3. Pull request titled `chore(release): vX.Y.Z`; squash-merge when CI is green.
-4. Tag that commit: `git switch main && git pull && git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z`. The release workflow checks tag, versions and changelog, runs all of CI again, publishes `ghcr.io/mandel2000/openrun:X.Y.Z` (amd64 and arm64) and creates the GitHub release with that section. If anything fails, nothing is released.
+4. Tag that commit: `git switch main && git pull && git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z`. The release workflow checks tag, versions and changelog, runs all of CI again, publishes `ghcr.io/mandel2000/openrun:X.Y.Z` (amd64 and arm64; the package is private, users build from source) and creates the GitHub release with that section. If anything fails, nothing is released.
 5. Update the servers and check that `GET /api/health` answers the new `version` and `GET /api/health?deep=1` answers `"ok": true`. The version is also at the bottom of *Settings*.
 
-**A release went wrong?** Don't move or reuse a published tag: servers go back to the previous image (`OPENRUN_VERSION=X.Y.Z` in Docker Compose; restore the database snapshot of that day only if the data was damaged), and the fix goes out as a new patch version.
+**A release went wrong?** Don't move or reuse a published tag: servers go back to the previous version (`git checkout vX.Y.Z && docker compose up -d --build` with Docker Compose; restore the database snapshot of that day only if the data was damaged), and the fix goes out as a new patch version.
 
 ## License
 

@@ -8,7 +8,15 @@ The MCP server exposes the same tools and evidence-based rules as the in-app coa
 
 In OpenRun: *Settings › Coach › Outside the app (MCP)* › **Generate token**. The token gives access to **your** data only, is shown once, and can be regenerated or revoked there. The same screen prints a ready-to-paste configuration with your server address and token.
 
-## Option A: Docker (nothing else to install)
+## Option A: Docker
+
+Build the image on your computer (once, and again to update it):
+
+```bash
+docker build -t openrun:local https://github.com/mandel2000/openrun.git
+```
+
+Then add:
 
 ```json
 {
@@ -16,7 +24,7 @@ In OpenRun: *Settings › Coach › Outside the app (MCP)* › **Generate token*
     "openrun": {
       "command": "docker",
       "args": ["run", "-i", "--rm", "-e", "OPENRUN_URL", "-e", "OPENRUN_API_TOKEN",
-               "ghcr.io/mandel2000/openrun:latest", "python", "-m", "app.mcp_server"],
+               "openrun:local", "python", "-m", "app.mcp_server"],
       "env": { "OPENRUN_URL": "https://run.example.com", "OPENRUN_API_TOKEN": "or_…" }
     }
   }
