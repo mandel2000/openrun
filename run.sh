@@ -13,7 +13,12 @@ fi
 if [ ! -d backend/.venv ]; then
   "$PY" -m venv backend/.venv
 fi
-backend/.venv/bin/pip install -q -r backend/requirements.txt
+UV=$(command -v uv || true)
+if [ -z "$UV" ]; then  # no uv on this machine: use a private copy inside the virtual environment
+  [ -x backend/.venv/bin/uv ] || backend/.venv/bin/python -m pip install -q uv
+  UV=backend/.venv/bin/uv
+fi
+"$UV" sync -q --project backend --frozen --inexact  # exact versions from backend/uv.lock
 if [ ! -d frontend/dist ] || [ -n "$(find frontend/src frontend/index.html frontend/public -newer frontend/dist -print -quit 2>/dev/null)" ]; then
   (cd frontend && npm install --silent && npm run build)
 fi

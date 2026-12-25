@@ -11,27 +11,29 @@ Thanks for helping! Bug reports, training-science corrections, translations and 
 
 ## Development setup
 
-Requirements: Python ≥ 3.12, Node ≥ 20.
+Requirements: Python ≥ 3.12, [uv](https://docs.astral.sh/uv/getting-started/installation/), Node ≥ 20.
 
 ```bash
 git clone https://github.com/<you>/openrun.git && cd openrun
-cd backend && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && cd ..
+cd backend && uv sync && cd ..
 cd frontend && npm ci && cd ..
 ```
 
 Run it with hot reload:
 
 ```bash
-cd backend && OPENRUN_DB=/tmp/openrun-dev.db .venv/bin/uvicorn app.main:app --reload   # API on :8000
+cd backend && OPENRUN_DB=/tmp/openrun-dev.db uv run uvicorn app.main:app --reload   # API on :8000
 cd frontend && npm run dev                                                              # UI on :5173, proxies /api
 ```
 
 Use a throwaway database (`OPENRUN_DB`) and `OPENRUN_SCHEDULER=0` if you don't want the daily routine to touch a real Garmin account.
 
+Dependencies live in `backend/pyproject.toml` and `backend/uv.lock`: add one with `uv add name` and commit both files.
+
 Checks (CI runs the same on every pull request):
 
 ```bash
-cd backend && .venv/bin/ruff check . && .venv/bin/python -m pytest -q
+cd backend && uv run ruff check . && uv run pytest -q
 cd frontend && npm run lint && npm run i18n:check && npm run build
 ```
 

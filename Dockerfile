@@ -20,8 +20,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
 WORKDIR /app
 # curl: Coolify's health check runs curl/wget inside the container
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
-COPY backend/requirements.txt backend/requirements.txt
-RUN pip install --no-cache-dir -r backend/requirements.txt
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /usr/local/bin/uv
+# exact versions from uv.lock, without the development tools
+COPY backend/pyproject.toml backend/uv.lock backend/
+RUN uv sync --project backend --frozen --no-dev --no-cache --python /usr/local/bin/python3
+ENV PATH="/app/backend/.venv/bin:$PATH"
 COPY backend/ backend/
 COPY --from=web /web/dist frontend/dist
 RUN useradd --uid 1000 --create-home openrun && mkdir -p /data && chown openrun:openrun /data

@@ -18,7 +18,12 @@ All notable changes to OpenRun are documented here. The format follows [Keep a C
 - Today: on rest days the next workout is shown; the week strip shows the km of each day; *Send to watch* is hidden for past or completed workouts.
 - Mobile: Activities takes the Coach slot in the bottom bar; the coach is one tap away in the top bar.
 
+### Changed
+- Backend dependencies are managed with uv (`backend/pyproject.toml` + `uv.lock`); `requirements.txt` is gone. `run.sh` still needs only Python and Node.
+- The PostgreSQL driver is included and CI runs the tests on SQLite and PostgreSQL.
+
 ### Fixed
+- PostgreSQL: the first invited user could not register.
 - Half-marathon plans on a low weekly volume build the long run toward 16 km instead of stopping around 10 km, still within +10% per run.
 - A new plan replaces every pending session of the old one (also the changed ones), removes them from the Garmin calendar and keeps the tune-up races already added.
 - Today showed *Week 0/11* with no phase when there were workouts before the plan's first week.
