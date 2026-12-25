@@ -60,4 +60,4 @@ OpenRun is configured with environment variables. Copy [`.env.example`](../.env.
 | `OPENRUN_URL` | – | Address of an OpenRun server. Without it, the MCP server works directly on the local database. |
 | `OPENRUN_API_TOKEN` | – | Your personal token (*Settings › Coach › Outside the app (MCP)*). |
 | `OPENRUN_USER_ID` | `1` | Local mode only: which user's data to use. |
-| `OPENRUN_IMAGE` | `ghcr.io/mandel2000/openrun:latest` | Image shown in the Docker-based MCP snippet in Settings. |
+| `OPENRUN_IMAGE` | `openrun:local` | Image shown in the Docker-based MCP snippet in Settings. Set it if you publish your own; by default Settings also shows the command that builds it. |

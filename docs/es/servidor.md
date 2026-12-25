@@ -4,7 +4,7 @@ En un servidor OpenRun está encendido 24 h (la rutina diaria se ejecuta aunque 
 
 ## Imagen
 
-Imagen publicada `ghcr.io/mandel2000/openrun` (amd64 y arm64) o construida desde el `Dockerfile` (un contenedor: API + web compilada). Con Docker Compose:
+Se construye desde el `Dockerfile` del repositorio (un contenedor: API + web compilada; amd64 y arm64). No hay imagen pública que descargar, así que el primer arranque tarda unos minutos. Con Docker Compose, desde un clon del repo:
 
 ```bash
 cp .env.example .env    # pon al menos OPENRUN_PASSWORD (12+ caracteres)
@@ -117,7 +117,7 @@ Avisos: entreno del día tras la rutina de la mañana, análisis de cada carrera
 
 ## Versiones
 
-La versión instalada aparece al final de *Ajustes* y en `GET /api/health`. Los cambios de cada una, con notas de actualización, están en [CHANGELOG.md](../../CHANGELOG.md) (en inglés). Para volver a una anterior con Docker Compose: `OPENRUN_VERSION=X.Y.Z`.
+La versión instalada aparece al final de *Ajustes* y en `GET /api/health`. Los cambios de cada una, con notas de actualización, están en [CHANGELOG.md](../../CHANGELOG.md) (en inglés). Para actualizar con Docker Compose: `git pull && docker compose up -d --build`. Para volver a una versión anterior: `git checkout vX.Y.Z && docker compose up -d --build`.
 
 ## Monitorización
 
@@ -149,13 +149,17 @@ SQLite en el volumen es suficiente para un solo atleta: cero mantenimiento, sin 
 
 ## Coach en Claude Desktop (MCP) contra el servidor
 
-El MCP se ejecuta en tu ordenador y llama a la API del servidor con tu token personal (*Ajustes › Coach › Fuera de la app (MCP)* › *Generar token*; esa pantalla te da la configuración lista para copiar). Con Docker no hace falta instalar nada más:
+El MCP se ejecuta en tu ordenador y llama a la API del servidor con tu token personal (*Ajustes › Coach › Fuera de la app (MCP)* › *Generar token*; esa pantalla te da la configuración lista para copiar). Con Docker, construye antes la imagen en tu ordenador (una vez, y de nuevo para actualizarla):
+
+```bash
+docker build -t openrun:local https://github.com/mandel2000/openrun.git
+```
 
 ```json
 { "mcpServers": { "openrun": {
   "command": "docker",
   "args": ["run", "-i", "--rm", "-e", "OPENRUN_URL", "-e", "OPENRUN_API_TOKEN",
-           "ghcr.io/mandel2000/openrun:latest", "python", "-m", "app.mcp_server"],
+           "openrun:local", "python", "-m", "app.mcp_server"],
   "env": { "OPENRUN_URL": "https://run.tudominio.com", "OPENRUN_API_TOKEN": "or_…" } } } }
 ```
 

@@ -50,7 +50,7 @@ cp .env.example .env    # set OPENRUN_PASSWORD (12+ characters)
 docker compose up -d    # http://localhost:8000
 ```
 
-The compose file uses the published image `ghcr.io/mandel2000/openrun` (amd64 and arm64, so a Raspberry Pi 4/5 works). `docker compose build` builds it from your checkout instead; `OPENRUN_VERSION=0.3.0` pins a release and `OPENRUN_PORT` changes the host port.
+The image is built on your machine from this checkout, so the first start takes a few minutes; there is no public image to download. It runs on amd64 and arm64. To stay on a release instead of the latest code, run `git checkout v0.3.0` first and start with `docker compose up -d --build`. `OPENRUN_PORT` changes the host port.
 
 Plain HTTP is fine on a trusted network. Anywhere else, put it behind HTTPS (next section): passwords and session cookies must not travel in clear text.
 
@@ -161,7 +161,7 @@ python -m app.offsite download latest /data/restored.db
 
 Stop the app, replace `openrun.db` with the restored file (and delete `openrun.db-wal` / `openrun.db-shm`), and start it again. `python -m app.offsite decrypt <file> <out.db>` decrypts a copy you downloaded from the B2 web UI.
 
-**Upgrading**: `docker compose pull && docker compose up -d` (or `git pull` and restart `run.sh`). Database migrations run automatically on start, and the first start after a structural migration keeps a full copy of the old database next to it.
+**Upgrading**: `git pull && docker compose up -d --build` (or `git pull` and restart `run.sh`). Database migrations run automatically on start, and the first start after a structural migration keeps a full copy of the old database next to it.
 
 **SQLite or Postgres?** SQLite in the volume is enough for a household or a group of friends: zero maintenance and no extra RAM. For more, set `OPENRUN_DATABASE_URL` (e.g. `postgresql+psycopg://…`); the driver is included. Use a UTF-8 database.
 

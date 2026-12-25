@@ -11,7 +11,7 @@ import { InstallGuide } from '../components/Tour'
 
 type Athlete = { name: string; sex: string; age: number | null; max_hr: number | null; rest_hr: number | null; lthr: number | null; vdot: number | null; vdot_source: string | null; hr_zones?: { zone: number; low: number; high: number }[] }
 type CoachInfo = { provider: string; model: string; configured: boolean
-  mcp: { remote: false; command: string; args: string[]; cwd: string } | { remote: true; url: string; image: string } }
+  mcp: { remote: false; command: string; args: string[]; cwd: string } | { remote: true; url: string; image: string; build: string | null } }
 
 // Personal API token for the MCP server: each user's Claude Desktop sees only their own data.
 function McpToken({ onToken }: { onToken: (t: string | null) => void }) {
@@ -473,6 +473,13 @@ function CoachCard({ admin }: { admin: boolean }) {
           env: { OPENRUN_URL: data.mcp.url, OPENRUN_API_TOKEN: tk } }
       : { command: `${t('<path to repo>')}/backend/.venv/bin/python`, args: ['-m', 'app.mcp_server'],
           env: { PYTHONPATH: `${t('<path to repo>')}/backend`, OPENRUN_URL: data.mcp.url, OPENRUN_API_TOKEN: tk } }
+  const buildStep = data.mcp.remote && how === 'docker' && data.mcp.build && (
+    <>
+      <p>{t('First build the image on your computer (once, and again to update it):')}</p>
+      <CopyBlock text={data.mcp.build} />
+      <p>{t('Then add this configuration:')}</p>
+    </>
+  )
   const claudeCfg = JSON.stringify({ mcpServers: { openrun: server } }, null, 2)
   if (!admin)
     return (
@@ -484,7 +491,8 @@ function CoachCard({ admin }: { admin: boolean }) {
           <div className="small" style={{ marginTop: 8 }}>
             <p className="muted">{t('OpenRun runs on a server: the MCP server runs on your computer and talks to it with your personal token.')}</p>
             <McpToken onToken={setToken} />
-            {data.mcp.remote && <><Segmented label={t('How to run the MCP server')} value={how} onChange={setHow} options={[['docker', t('With Docker (nothing else to install)')], ['clone', t('From a clone of the repo')]]} /><div style={{ height: 10 }} /></>}
+            {data.mcp.remote && <><Segmented label={t('How to run the MCP server')} value={how} onChange={setHow} options={[['docker', t('With Docker')], ['clone', t('From a clone of the repo')]]} /><div style={{ height: 10 }} /></>}
+            {buildStep}
             <CopyBlock text={claudeCfg} />
           </div>
         </details>
@@ -504,10 +512,11 @@ function CoachCard({ admin }: { admin: boolean }) {
               <>
                 <p className="muted">{t('OpenRun runs on a server: the MCP server runs on your computer and talks to it with your personal token.')}</p>
                 <McpToken onToken={setToken} />
-                <Segmented label={t('How to run the MCP server')} value={how} onChange={setHow} options={[['docker', t('With Docker (nothing else to install)')], ['clone', t('From a clone of the repo')]]} />
+                <Segmented label={t('How to run the MCP server')} value={how} onChange={setHow} options={[['docker', t('With Docker')], ['clone', t('From a clone of the repo')]]} />
                 <div style={{ height: 10 }} />
               </>
             )}
+            {buildStep}
             <CopyBlock text={claudeCfg} />
             <p className="muted">{t('Restart Claude Desktop. It also works with Gemini CLI (free with a Google account) in ~/.gemini/settings.json with the same mcpServers block. ChatGPT/Claude/Gemini subscriptions don’t include API access for your own apps: that’s why MCP is used.')}</p>
           </>

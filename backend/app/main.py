@@ -1190,9 +1190,12 @@ def coach_info():
     backend = Path(__file__).resolve().parents[1]
     public_url = os.getenv("OPENRUN_PUBLIC_URL", "")
     # Ready-to-paste MCP config for Claude Desktop / Gemini CLI. On a server, the MCP process runs on
-    # the user's computer (the published Docker image or a local clone) and talks to this server
+    # the user's computer (a Docker image built there or a local clone) and talks to this server
     # with the user's personal API token.
-    mcp = ({"remote": True, "url": public_url, "image": os.getenv("OPENRUN_IMAGE", "ghcr.io/mandel2000/openrun:latest")} if public_url
+    # There is no public image: without OPENRUN_IMAGE, the user builds it first with `build`.
+    image = os.getenv("OPENRUN_IMAGE")
+    build = None if image else "docker build -t openrun:local https://github.com/mandel2000/openrun.git"
+    mcp = ({"remote": True, "url": public_url, "image": image or "openrun:local", "build": build} if public_url
            else {"remote": False, "command": sys.executable, "args": ["-m", "app.mcp_server"], "cwd": str(backend)})
     return {**coach.provider_info(), "mcp": mcp, "demo": demo.is_demo(tenancy.current_user_id())}
 
