@@ -105,6 +105,8 @@ def test_pain_levels(s):
     assert plan[0].data["distance_km"] == km  # reporting again does not cut twice
     v = S.report_pain(s, "knee", 0)
     assert v["cleared"] and not v["active"]
+    S.report_pain(s, "knee", 9)
+    assert S.report_pain(s, "knee", 0)["cleared"]  # corrected right away
     assert [(p.data["title"], p.status) for p in plan] == before
 
 

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { addDays, api, DAY_NAMES, type Weather, daysBetween, fmtDate, fmtTime, iso, levelLabel, PHASE_LABEL, useApi, workoutLevel, zoneVar, type Plan, type Race, type Workout } from '../api'
+import { addDays, api, sportIcon, DAY_NAMES, type Weather, daysBetween, fmtDate, fmtTime, iso, levelLabel, PHASE_LABEL, useApi, workoutLevel, zoneVar, type Plan, type Race, type Workout } from '../api'
 import ActivityAnalysisSheet from '../components/ActivityAnalysis'
 import StepProfile from '../components/StepProfile'
 import WorkoutDetail, { Steps, WorkoutMeta } from '../components/WorkoutDetail'
@@ -7,6 +7,7 @@ import { Banner, Empty, Icon, Skeleton } from '../ui'
 import ReadinessCard from '../components/ReadinessCard'
 import { EffortCard } from '../components/Effort'
 import PainCard from '../components/Pain'
+import NextPlanCard from '../components/NextPlan'
 import { ReplanCard } from '../components/Replan'
 import { t } from '../i18n'
 
@@ -110,7 +111,7 @@ function WeekStrip({ monday, byDate, sel, onSel }: { monday: string; byDate: Map
             aria-label={`${fmtDate(d, { weekday: 'long', day: 'numeric' })}: ${ws.map((w) => w.title).join(', ') || t('rest')}`}>
             <span className="dname">{dn}</span>
             <span className="dnum">{+d.slice(8)}</span>
-            <span className="dkm num">{runs.length ? `${Math.round(runs.reduce((a, w) => a + (w.distance_km || 0), 0))} km` : ''}{!runs.length && ws.length > 0 && <Icon name="dumbbell" size={14} />}</span>
+            <span className="dkm num">{runs.length ? `${Math.round(runs.reduce((a, w) => a + (w.distance_km || 0), 0))} km` : ''}{!runs.length && ws.length > 0 && <Icon name={sportIcon(ws[0].sport)} size={14} />}</span>
             <span className="bars">
               {ws.map((w) => <span key={w.id} className={w.extra ? 'extra' : ''} style={{ ['--zc' as string]: zoneVar(workoutLevel(w)) }} />)}
             </span>
@@ -198,7 +199,7 @@ export default function TodayPage({ plan, reload, go }: { plan: Plan | null | un
         <div>
           <div className="text-2" style={{ fontWeight: 600 }}>{cap(fmtDate(today, { weekday: 'long', day: 'numeric', month: 'long' }))}</div>
           {weekNow && plan && (weekNow.index >= 1
-            ? <div className="small muted">{t('Week {n}/{total}', { n: weekNow.index, total: plan.weeks.filter((x) => x.index >= 1).length })} · {PHASE_LABEL[weekNow.phase] ?? weekNow.phase}{weekNow.is_recovery ? ` · ${t('recovery week')}` : ''}</div>
+            ? <div className="small muted">{t('Week {n}/{total}', { n: weekNow.index, total: plan.weeks.filter((x) => x.index >= 1).length })} · {PHASE_LABEL[weekNow.phase] ?? weekNow.phase}{weekNow.is_recovery && weekNow.phase !== 'recovery' ? ` · ${t('recovery week')}` : ''}</div>
             : <div className="small muted">{t('Before the plan')}</div>)}
         </div>
         {nextRace && (
@@ -210,6 +211,8 @@ export default function TodayPage({ plan, reload, go }: { plan: Plan | null | un
       </div>
 
       {nextRace && nextRace.days_to_go <= 21 && (nextRace.distance_m ?? 0) >= 3000 && <RaceSoonCard r={nextRace} />}
+
+      {plan && <NextPlanCard onCreated={reload} />}
 
       {!plan ? (
         <div className="card">
@@ -238,7 +241,7 @@ export default function TodayPage({ plan, reload, go }: { plan: Plan | null | un
               <Hero w={heroW} date={selDay} next={nextW} onOpen={setPick} onPushed={reload} />
               {otherWs.map((w) => (
                 <button key={w.id} className="card list-row" style={{ padding: '12px 16px' }} onClick={() => setPick(w)}>
-                  <Icon name={w.sport === 'strength' ? 'dumbbell' : 'activity'} />
+                  <Icon name={sportIcon(w.sport)} />
                   <div className="grow"><div className="title">{w.title}</div><div className="meta"><WorkoutMeta w={w} /></div></div>
                   <Icon name="chevronRight" size={16} />
                 </button>

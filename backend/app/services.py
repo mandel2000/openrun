@@ -124,7 +124,7 @@ def create_plan(s: Session, params: dict) -> dict:
         done = [pw.data["_return"] for pw in s.exec(select(PlannedWorkout).where(PlannedWorkout.status == "done", PlannedWorkout.date >= pain["since"])
                                                     .order_by(PlannedWorkout.date)).all() if pw.data.get("_return") is not None]
         _pain_adjust(s, pain["action"], get_athlete(s).vdot or 40.0, _("Pain: {area} {level}/10", area=FB.area_name(pain["area"]), level=pain["level"]),
-                     done[-1] + 1 if done else FB.first_stage(pain.get("days_off", 0)))
+                     done[-1] + 1 if done else FB.first_stage(pain.get("days_off", 0)), cross=pain.get("cross"))
     return plan_overview(s)
 
 
@@ -338,6 +338,85 @@ def swap_workout(s: Session, workout_id: int, key: str, effort: str = "medium") 
             "watch": {"ok": sum(1 for r in pushed if r.get("ok")), "failed": sum(1 for r in pushed if not r.get("ok"))}}
 
 
+def cross_workout(s: Session, workout_id: int, sport: str | None) -> dict:
+    """Do a planned run on the bike, in the pool...; sport=None brings the run back."""
+    pw = s.get(PlannedWorkout, workout_id)
+    if not pw:
+        raise ValueError(_("workout does not exist"))
+    if pw.status == "done":
+        raise ValueError(_("That workout is already done"))
+    orig = pw.data.get("_cross_orig")
+    if sport is None:
+        if not orig:
+            raise ValueError(_("That workout is no longer pending"))
+        pw.data, pw.status = adapt.repace_workout(orig, get_athlete(s).vdot or 40.0), "modified"
+    else:
+        src = orig or pw.data
+        if src.get("sport") != "running" or src.get("type") == "race":
+            raise ValueError(_("Only runs can be swapped for cross-training"))
+        w = W.to_cross(W.Workout.from_dict(src), sport)
+        w.date, w.phase = pw.date, src.get("phase", "")
+        pw.data = {**w.to_dict(), "swapped_from": src.get("title"), "_cross_orig": src}
+        pw.status = "modified"
+        if pw.garmin_workout_id:  # only runs are sent to the watch
+            try:
+                garmin.delete_workout(pw.garmin_workout_id)
+            except Exception:  # noqa: BLE001 - not connected or already gone in Connect
+                pass
+            pw.garmin_workout_id = None
+    s.add(pw)
+    s.commit()
+    return workout_dict(pw)
+
+
+def next_plan(s: Session) -> dict:
+    """Once the plan is over: how it went and what to pre-fill in the next one."""
+    plan, today = active_plan(s), dt.date.today()
+    if not plan:
+        return {"over": False}
+    dates = [pw.date for pw in s.exec(select(PlannedWorkout).where(PlannedWorkout.plan_id == plan.id)).all()]
+    end = plan.summary.get("race_date") or max(dates, default="")
+    if not end or end >= today.isoformat():
+        return {"over": False}
+    goal, race = plan.goal, None
+    since = (today - dt.timedelta(days=70)).isoformat()
+    runs = s.exec(select(Activity).where(Activity.sport == "running", Activity.date >= since).order_by(Activity.date)).all()
+    if goal in RACE_DISTANCES_M:
+        dist = RACE_DISTANCES_M[goal]
+        race = next((a for a in runs if a.date == end and 0.97 * dist <= (a.data.get("distance_m") or 0) <= 1.06 * dist), None)
+    weekly: dict[str, float] = defaultdict(float)
+    for a in runs:
+        d = dt.date.fromisoformat(a.date)
+        weekly[(d - dt.timedelta(days=d.weekday())).isoformat()] += (a.data.get("distance_m") or 0) / 1000
+    typical = sorted(weekly.values(), reverse=True)[:4]  # the taper is not their usual volume
+    longest = max(((a.data.get("distance_m") or 0) / 1000 for a in runs), default=0)
+    raced = dt.date.fromisoformat(end)
+    # recovery starts the Monday after the race; weeks already gone by don't count
+    start = max(raced + dt.timedelta(days=7 - raced.weekday()), today - dt.timedelta(days=today.weekday()))
+    recover = goal in RACE_DISTANCES_M and (race is not None or plan.summary.get("race_date")) and (today - raced).days <= 10
+    return {"over": True, "name": plan.name, "goal": goal, "end": end,
+            "result": {"time_s": round(race.data["duration_s"]), "time": fmt_time(race.data["duration_s"]), "activity_id": race.id} if race else None,
+            "recovery_from": goal if recover else None, "start_date": start.isoformat(),
+            "weekly_km": round(sum(typical) / len(typical)) if typical else None, "longest_km": round(longest, 1) or None,
+            "races": [{"id": r.id, "name": r.name, "date": r.date, "distance_m": r.distance_m}
+                      for r in s.exec(select(Race).where(Race.date > (today + dt.timedelta(days=13)).isoformat()).order_by(Race.date)).all()][:4]}
+
+
+CROSS_ACTIVITY = {"bike": ("cycling", "biking"), "swim": ("swim",), "elliptical": ("elliptical",), "aqua": ("swim", "running", "cardio")}
+
+
+def _match_cross(s: Session, act: Activity) -> None:
+    """A ride or a swim completes the cross-training session planned that day."""
+    if s.exec(select(PlannedWorkout).where(PlannedWorkout.activity_id == act.id)).first():
+        return
+    for pw in s.exec(select(PlannedWorkout).where(PlannedWorkout.date == act.date, PlannedWorkout.status.in_(["planned", "modified"]))).all():
+        if any(k in act.sport for k in CROSS_ACTIVITY.get(pw.data.get("sport"), ())):
+            pw.status, pw.activity_id = "done", act.id
+            s.add(pw)
+            s.commit()
+            return
+
+
 def _is_hard(data: dict) -> bool:
     return data.get("sport") == "running" and (data.get("intensity") in ("high", "moderate") or data.get("type") in ("long", "race"))
 
@@ -412,7 +491,7 @@ def upsert_activity(s: Session, act: dict) -> Activity:
 
 def _match_planned(s: Session, act: Activity) -> None:
     if act.sport != "running":
-        return
+        return _match_cross(s, act)
     if s.exec(select(PlannedWorkout).where(PlannedWorkout.activity_id == act.id)).first():
         return
     pw = s.exec(select(PlannedWorkout).where(PlannedWorkout.date == act.date, PlannedWorkout.status.in_(["planned", "modified"]))).all()
@@ -885,7 +964,8 @@ def _pain_set(pw: PlannedWorkout, w: W.Workout | None, note: str, **extra) -> No
     pw.data, pw.status, pw.note = {**base, **extra, "_pain_orig": orig}, "modified" if w else "skipped", note
 
 
-def _pain_adjust(s: Session, action: str, vdot: float, note: str, stage: int = 0, delay: int = 0) -> list[PlannedWorkout]:
+def _pain_adjust(s: Session, action: str, vdot: float, note: str, stage: int = 0, delay: int = 0,
+                 cross: str | None = None) -> list[PlannedWorkout]:
     today = dt.date.today()
     paces = training_paces(vdot)
     touched = {pw.id: pw for pw in _pain_restore(s, vdot)}
@@ -907,7 +987,9 @@ def _pain_adjust(s: Session, action: str, vdot: float, note: str, stage: int = 0
         if action == "stop":
             if n >= 10:
                 continue
-            new = None if n < 3 else easy(pw, 40)
+            new = easy(pw, 40)
+            if n < 3:
+                new = W.cross_easy(cross, min(60, pw.data.get("duration_min") or 40)) if cross else None
         elif action == "easy":
             if n >= 7:
                 continue
@@ -953,13 +1035,13 @@ def pain_view(s: Session) -> dict:
             "race": {"name": race.name, "date": race.date} if race and p["action"] in ("stop", "easy", "return") else None}
 
 
-def report_pain(s: Session, area: str, level: int, limp: bool = False) -> dict:
+def report_pain(s: Session, area: str, level: int, limp: bool = False, cross: str | None = None) -> dict:
     """Report or update pain: adjusts the coming sessions and, after a stop, builds the return."""
     today = dt.date.today()
     p = meta_get(s, "pain")
     if not p.get("active"):
         p = {"active": True, "since": today.isoformat(), "log": [], "stopped": None, "action": None}
-    p = {**p, "area": area, "level": level, "limp": limp, "max": max(level, p.get("max", 0)),
+    p = {**p, "area": area, "level": level, "limp": limp, "cross": cross, "max": max(level, p.get("max", 0)),
          "log": ([x for x in p["log"] if x["date"] != today.isoformat()] + [{"date": today.isoformat(), "level": level}])[-60:]}
     a = get_athlete(s)
     vdot = a.vdot or 40.0
@@ -969,6 +1051,8 @@ def report_pain(s: Session, area: str, level: int, limp: bool = False) -> dict:
     ahead = [w for w in ladder if w.status == "modified" and w.date >= today.isoformat()]
     returning = p["action"] == "return"
     action = FB.pain_action(level, limp, bool(p["stopped"]) and not returning)
+    if action == "return" and level == 0 and p["stopped"] == today.isoformat():
+        action = "clear"  # reported by mistake: nothing to come back from
     note = _("Pain: {area} {level}/10", area=FB.area_name(area), level=level)
     touched: list[PlannedWorkout] = []
     if returning and action in ("watch", "clear"):
@@ -994,7 +1078,7 @@ def report_pain(s: Session, area: str, level: int, limp: bool = False) -> dict:
         touched = _pain_restore(s, vdot)
         s.commit()
     else:
-        touched = _pain_adjust(s, action, vdot, note)
+        touched = _pain_adjust(s, action, vdot, note, cross=cross)
     if action == "stop":
         p["stopped"] = p["stopped"] if p["stopped"] and not returning else today.isoformat()
     elif action != "return":

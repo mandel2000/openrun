@@ -70,7 +70,7 @@ class Workout:
     distance_km: float = 0.0
     duration_min: float = 0.0
     low_intensity_min: float = 0.0
-    sport: Literal["running", "strength"] = "running"
+    sport: Literal["running", "strength", "bike", "elliptical", "swim", "aqua"] = "running"
     exercises: list[dict] | None = None  # strength sessions: [{name, sets, reps, rest_s, cue, load}]
     family: str = ""  # stimulus family and format, so a session can be swapped for an equivalent one
     variant: str = ""
@@ -146,6 +146,8 @@ def recompute(w: Workout) -> Workout:
         dur += t_s * mult
         if s.zone in LOW_ZONES or s.kind in ("rest", "recovery", "warmup", "cooldown"):
             low += t_s * mult
+    if w.sport != "running":  # only running adds up kilometres
+        dist = 0.0
     w.distance_km, w.duration_min, w.low_intensity_min = dist / 1000, dur / 60, low / 60
     return w
 
@@ -500,6 +502,53 @@ def race(paces: TrainingPaces, goal: str, distance_m: float, zone: str) -> Worko
     return _mk("race", "🏁 " + _("Race: {name}", name=names.get(goal, goal)),
                _("Race day. Start controlled for the first km and run a negative split if you can."),
                [_pace_step("run", paces, zone, meters=distance_m)], "high")
+
+
+CROSS_SPORTS = ("bike", "elliptical", "swim", "aqua")
+
+
+def cross_name(sport: str) -> str:
+    return {"bike": _("Bike"), "elliptical": _("Elliptical"), "swim": _("Swim"), "aqua": _("Deep-water running")}[sport]
+
+
+def cross_easy(sport: str, minutes: float) -> Workout:
+    minutes = max(20, round(minutes / 5) * 5)
+    return recompute(Workout("cross", _("{sport} {min}′ easy", sport=cross_name(sport), min=minutes),
+                             _("Aerobic work without impact, at an effort where you can talk (RPE 3-4/10). It keeps your fitness while your legs rest from the pounding."),
+                             [Step("run", "time", minutes * 60, note=_("Easy, by feel"))], "low", sport=sport))
+
+
+def to_cross(w: Workout, sport: str) -> Workout:
+    """The same session without impact: same minutes and structure, by effort instead of pace.
+
+    Deep-water running keeps aerobic performance for up to 6 weeks in trained runners (Reilly,
+    Dowzer & Cable 2003). Swimming and cycling carry over less: they replace a session, not the plan."""
+    recompute(w)
+    if w.intensity == "low" or not any(s.kind == "repeat" for s in w.steps):
+        out = cross_easy(sport, w.duration_min)
+        if w.intensity != "low":
+            out.title = _("{sport} {min}′ steady", sport=cross_name(sport), min=round(out.duration_min))
+            out.description = _("Same minutes as the run it replaces, at a comfortably hard effort (RPE 5-6/10) in the middle part.")
+            out.intensity = "moderate"
+        return out
+
+    def conv(steps: list[Step]) -> list[Step]:
+        res = []
+        for s in steps:
+            if s.kind == "repeat":
+                res.append(Step("repeat", repeat=s.repeat, steps=conv(s.steps)))
+                continue
+            pace = (s.pace_slow + s.pace_fast) / 2 if s.pace_slow and s.pace_fast else 390.0
+            sec = s.duration_value / 1000 * pace if s.duration_type == "distance" else s.duration_value
+            hard = s.kind == "run" and s.zone not in LOW_ZONES
+            res.append(Step(s.kind, "time", max(10, round(sec / 30) * 30 if sec > 45 else round(sec / 5) * 5),
+                            note=_("Hard, RPE 7-8/10") if hard else _("Easy, by feel")))
+        return res
+
+    out = recompute(Workout("cross", "", _("Same structure as the run it replaces, by effort instead of pace. Without impact, the legs get the stimulus and rest from the pounding."),
+                            conv(w.steps), w.intensity, sport=sport))
+    out.title = _("{sport} {min}′ with hard intervals", sport=cross_name(sport), min=round(out.duration_min))
+    return out
 
 
 def strength_session(focus: Literal["base", "build", "maintenance"]) -> Workout:

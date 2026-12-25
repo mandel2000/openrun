@@ -723,6 +723,9 @@ class PlanIn(BaseModel):
     max_weekly_km: float | None = Field(None, gt=0, le=300)
     hills: bool = True
     strength_days: list[int] | None = Field(None, max_length=3)
+    cross_days: list[int] | None = Field(None, max_length=4)
+    cross_sport: Literal["bike", "elliptical", "swim", "aqua"] = "bike"
+    recovery_from: Literal["5k", "10k", "half", "marathon"] | None = None
     current_weekly_km: float = 20
     longest_recent_run_km: float = 10
     level: str = "intermediate"
@@ -733,12 +736,17 @@ class PlanIn(BaseModel):
     include_strength: bool = False
     name: str | None = None
 
-    @field_validator("run_days", "strength_days")
+    @field_validator("run_days", "strength_days", "cross_days")
     @classmethod
     def _weekdays(cls, v: list[int] | None) -> list[int] | None:
         if v is not None and any(d < 0 or d > 6 for d in v):
             raise ValueError("weekdays are 0 (Monday) .. 6 (Sunday)")
         return sorted(set(v)) if v is not None else None
+
+
+@app.get("/api/plan/next")
+def next_plan(s: Session = DB):
+    return S.next_plan(s)
 
 
 @app.post("/api/plan")
@@ -823,6 +831,18 @@ def mark_done(wid: int, s: Session = DB):
     s.add(pw)
     s.commit()
     return S.workout_dict(pw)
+
+
+class CrossIn(BaseModel):
+    sport: Literal["bike", "elliptical", "swim", "aqua"] | None  # null: back to the run
+
+
+@app.post("/api/workouts/{wid}/cross")
+def cross_workout(wid: int, body: CrossIn, s: Session = DB):
+    try:
+        return S.cross_workout(s, wid, body.sport)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
 
 
 @app.post("/api/workouts/{wid}/skip")
@@ -943,6 +963,7 @@ class PainIn(BaseModel):
     area: Literal["foot", "ankle", "achilles", "calf", "shin", "knee", "hamstring", "quad", "hip", "back", "other"]
     level: int = Field(ge=0, le=10)
     limp: bool = False
+    cross: Literal["bike", "elliptical", "swim", "aqua"] | None = None  # what to do instead while not running
 
 
 @app.get("/api/pain")
@@ -952,7 +973,7 @@ def pain_view(s: Session = DB):
 
 @app.post("/api/pain")
 def report_pain(body: PainIn, s: Session = DB):
-    return S.report_pain(s, body.area, body.level, body.limp)
+    return S.report_pain(s, body.area, body.level, body.limp, body.cross)
 
 
 @app.post("/api/readiness/proposal")
