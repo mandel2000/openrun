@@ -56,7 +56,7 @@ A February 2026 WSJ report cited by the5krunner described physiotherapists seein
 
 ### Swapping a session
 - Any planned run can be swapped from its detail screen. The alternatives come from the same engine: first other formats of the same stimulus (a tempo for cruise intervals), then a related stimulus, then an easier option (easy run with strides, plain easy run).
-- Alternatives are sized like the original, so the week's load and the 80/20 split hold. The watch copy is replaced when the session was already on Garmin.
+- With medium effort, alternatives are sized like the original, so the week's load and the 80/20 split hold. The watch copy is replaced when the session was already on Garmin.
 
 ### Running days (1–7)
 - The athlete picks the weekdays and the long-run day. Quality days are spread as far apart as possible, never the day before the long run if it can be avoided; with 6–7 days the day after the long run is a recovery run.
@@ -64,9 +64,26 @@ A February 2026 WSJ report cited by the5krunner described physiotherapists seein
 - Optional weekly km ceiling: volume never goes above it; quality sessions are trimmed to fit (≤ ~25 % of the week each).
 
 ### Progression and load
-- ≤ +8 % per week with a recovery week (−25 %) every 4 weeks (every 3 for beginners and runners over 50). Nielsen et al. 2014 (injuries in novices with > 30 % increases over 2 weeks); Gabbett 2016 (ACWR 0.8–1.3).
+- Medium mode: ≤ +8 % per week with a recovery week (−25 %) at most every 4 weeks (every 3 for beginners and runners over 50). Recovery weeks close a phase when possible and stay out of the specific weeks before the taper. Nielsen et al. 2014 (injuries in novices with > 30 % increases over 2 weeks); Gabbett 2016 (ACWR 0.8–1.3).
 - ACWR is shown only as a soft guide: its predictive value is debated (Impellizzeri et al. 2020).
 - Banister TRIMP (1991); fitness/fatigue as 42- and 7-day exponentially weighted averages.
+
+### Effort modes
+The mode changes how much training there is, never the paces (those come from current fitness).
+
+| | Gentle | Medium | Demanding |
+|---|---|---|---|
+| First week vs current km | 90 % | 100 % | 100 % |
+| Weekly increase | ≤ 5 % | ≤ 8 % | ≤ 10 % |
+| Peak volume | −15 % | reference | +15 % |
+| Recovery week | every 3 (−25 %) | up to every 4 (−25 %) | up to every 4 (−20 %) |
+| Hard sessions besides the long run | 1 | 1–2 | 1–2 (two from 4 days if an easy or rest day fits between them) |
+| Hard work per session | −20 % | reference | +15 % |
+| Long run | relaxed, ceiling −10 % | reference | ceiling +10 % |
+
+- Limits kept in the three modes: +10 % single-run spike limit, weekly km ceiling, long-run time limit, at most 2 quality sessions, hard running sized to stay around 80/20, recovery weeks every 3 for beginners and over 50.
+- The percentages are coaching choices. Trials don't show one safe rate: a graded < 10 % build-up gave the same injury rate as a faster one in novices (Buist et al. 2008), and progressing volume or intensity made no difference in recreational runners (Ramskov et al. 2018, Run Clever). That is why "demanding" adds work gradually instead of adding a third hard day.
+- When swapping a session the same three modes offer it shorter, equal or longer (a longer run by 10 % at most).
 
 ### Periodisation and taper
 - Base (~40 %) → build (~35 %) → specific (~25 %) → taper. Issurin 2010.

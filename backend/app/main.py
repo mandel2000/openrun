@@ -6,7 +6,7 @@ import re
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -719,6 +719,7 @@ class PlanIn(BaseModel):
     current_weekly_km: float = 20
     longest_recent_run_km: float = 10
     level: str = "intermediate"
+    effort: Literal["easy", "medium", "demanding"] = "medium"
     recent_race_distance: str | None = None
     recent_race_time: str | None = None
     goal_time: str | None = None
@@ -784,21 +785,22 @@ def move(wid: int, body: MoveIn, s: Session = DB):
 
 
 @app.get("/api/workouts/{wid}/alternatives")
-def workout_alternatives(wid: int, s: Session = DB):
+def workout_alternatives(wid: int, effort: Literal["easy", "medium", "demanding"] = "medium", s: Session = DB):
     try:
-        return S.workout_alternatives(s, wid)
+        return S.workout_alternatives(s, wid, effort)
     except ValueError as e:
         raise HTTPException(404, str(e)) from e
 
 
 class SwapIn(BaseModel):
     key: str
+    effort: Literal["easy", "medium", "demanding"] = "medium"
 
 
 @app.post("/api/workouts/{wid}/swap")
 def workout_swap(wid: int, body: SwapIn, s: Session = DB):
     try:
-        return S.swap_workout(s, wid, body.key)
+        return S.swap_workout(s, wid, body.key, body.effort)
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
 

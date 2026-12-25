@@ -290,7 +290,7 @@ def _swap_context(s: Session, pw: PlannedWorkout) -> dict:
             "hills": bool(plan.summary.get("hills", True)) if plan else True}
 
 
-def workout_alternatives(s: Session, workout_id: int) -> list[dict]:
+def workout_alternatives(s: Session, workout_id: int, effort: str = "medium") -> list[dict]:
     pw = s.get(PlannedWorkout, workout_id)
     if not pw:
         raise ValueError(_("workout does not exist"))
@@ -299,17 +299,17 @@ def workout_alternatives(s: Session, workout_id: int) -> list[dict]:
     own = pw.data.get("family") or TYPE_FAMILY.get(pw.data.get("type", ""))
     return [{"key": f"{w.family}:{w.variant}", "same_stimulus": w.family == own or pw.data.get("type") in ("long", "easy", "recovery") and w.family in ("long", "easy"),
              **{k: v for k, v in w.to_dict().items() if k in ("type", "title", "description", "intensity", "distance_km", "duration_min", "steps")}}
-            for w in alternatives(pw.data, **_swap_context(s, pw))]
+            for w in alternatives(pw.data, **_swap_context(s, pw), effort=effort)]
 
 
-def swap_workout(s: Session, workout_id: int, key: str) -> dict:
+def swap_workout(s: Session, workout_id: int, key: str, effort: str = "medium") -> dict:
     """Replace a planned session with one of its alternatives (same day)."""
     pw = s.get(PlannedWorkout, workout_id)
     if not pw:
         raise ValueError(_("workout does not exist"))
     if pw.status == "done":
         raise ValueError(_("That workout is already done"))
-    w = next((x for x in alternatives(pw.data, **_swap_context(s, pw)) if f"{x.family}:{x.variant}" == key), None)
+    w = next((x for x in alternatives(pw.data, **_swap_context(s, pw), effort=effort) if f"{x.family}:{x.variant}" == key), None)
     if not w:
         raise ValueError(_("That alternative is not available for this workout"))
     w.date, w.phase = pw.date, pw.data.get("phase", "")

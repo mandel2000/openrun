@@ -63,6 +63,7 @@ export type Plan = {
   race_date: string | null
   goal_time: string | null
   level?: string
+  effort?: Effort
   vdot_start: number
   vdot_goal: number | null
   paces_start: Record<string, PaceRange | number>
@@ -116,6 +117,11 @@ export const api = {
   put: <T,>(u: string, b?: unknown) => req<T>('PUT', u, b),
   del: <T,>(u: string) => req<T>('DELETE', u),
 }
+
+/** How much a plan (or a swapped session) asks for. Paces are the same in the three modes. */
+export type Effort = 'easy' | 'medium' | 'demanding'
+export const EFFORT_LABEL: Record<Effort, string> = { easy: t('Gentle'), medium: t('Medium'), demanding: t('Demanding') }
+export const EFFORTS = Object.entries(EFFORT_LABEL) as [Effort, string][]
 
 export const fmtPace = (s?: number | null) => {
   if (!s) return ''

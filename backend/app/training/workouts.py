@@ -13,6 +13,7 @@ Session design follows Daniels' Running Formula volume limits per session:
 from __future__ import annotations
 
 import copy
+import math
 from dataclasses import asdict, dataclass, field
 from typing import Literal
 
@@ -238,6 +239,17 @@ def pad(w: Workout, extra_km: float) -> Workout:
     else:
         easy[0].duration_value += extra_m
     return recompute(w)
+
+
+def trim(w: Workout, max_km: float) -> Workout:
+    """Shorten the warm-up and cool-down (down to 1.5 and 1 km) of a session that is too long for the week."""
+    for kind, least in (("cooldown", 1000), ("warmup", 1500)):
+        for s in w.steps:
+            over = math.ceil((w.distance_km - max_km) * 2) * 500
+            if s.kind == kind and s.duration_type == "distance" and over > 0:
+                s.duration_value = max(min(least, s.duration_value), s.duration_value - over)
+                recompute(w)
+    return w
 
 
 def hills(paces: TrainingPaces, reps: int = 8, seconds: int = 60) -> Workout:

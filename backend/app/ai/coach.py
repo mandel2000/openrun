@@ -144,6 +144,7 @@ TOOLS: list[dict[str, Any]] = [
          "strength_days": {"type": "array", "items": {"type": "integer"}, "description": "Weekdays for strength (with include_strength)"},
          "current_weekly_km": {"type": "number"}, "longest_recent_run_km": {"type": "number"},
          "level": {"type": "string", "enum": ["beginner", "intermediate", "advanced"]},
+         "effort": {"type": "string", "enum": ["easy", "medium", "demanding"], "description": "How much the plan asks for (volume, hard sessions, reps); paces don't change. Default medium"},
          "recent_race_distance": {"type": "string", "enum": list(RACE_DISTANCES_M)}, "recent_race_time": {"type": "string"},
          "goal_time": {"type": "string"}, "include_strength": {"type": "boolean"}},
          "required": ["goal", "days_per_week", "current_weekly_km", "level"]}},

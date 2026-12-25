@@ -172,6 +172,7 @@ ES = {
     "Strides": "Progresivos",
     "From easy to fast (not a sprint), walk back.": "De suave a rápido (no sprint), vuelve andando.",
     "No recent race: paces are estimated. Do a 5K or 30' test in week 1-2 to calibrate.": "Sin marca reciente: ritmos estimados. Haz un test de 5K o 30' en la semana 1-2 para calibrar.",
+    "Demanding mode on a small base: if you feel tired for several days in a row, generate the plan again with medium effort.": "Modo exigente con poca base: si te notas cansado varios días seguidos, vuelve a generar el plan con esfuerzo medio.",
     "Short plan ({n} weeks). At least {lo} weeks are recommended for {goal}.": "Plan corto ({n} sem.). Recomendado al menos {lo} semanas para {goal}.",
     "Race far away: the plan starts on {date} ({n} weeks). Until then, base running.": "Carrera lejana: el plan empieza el {date} ({n} semanas). Hasta entonces, plan 'base'.",
     "Ambitious goal: goal VDOT {goal} vs current {now}. A realistic prediction at the end of the plan is ~{pred}. Paces will adjust to your actual results.": "Objetivo ambicioso: VDOT objetivo {goal} vs actual {now}. Una predicción realista al final del plan es ~{pred}. Los ritmos se ajustarán según tus resultados reales.",

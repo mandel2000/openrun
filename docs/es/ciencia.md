@@ -64,8 +64,25 @@ Nota: un reportaje del WSJ (febrero 2026) citado por the5krunner recogía fisiot
 - Menos días → menos volumen sostenible (35 % del pico típico con 1 día, 55 % con 2, 70 % con 3, 85 % con 4) y más peso de la tirada larga. 1 día: la tirada larga lleva el estímulo (cambios, progresiva). 2–3 días: una sesión de calidad que alterna estímulos cada semana. Los planes de media o maratón con 1–2 días avisan de ello.
 - Límite opcional de km semanales: el volumen nunca lo supera; las sesiones de calidad se recortan para caber (≤ ~25 % de la semana cada una).
 
+### Modos de esfuerzo
+El modo cambia cuánto se entrena, nunca los ritmos (que salen de la forma actual).
+
+| | Suave | Medio | Exigente |
+|---|---|---|---|
+| Primera semana vs km actuales | 90 % | 100 % | 100 % |
+| Subida semanal | ≤ 5 % | ≤ 8 % | ≤ 10 % |
+| Volumen pico | −15 % | referencia | +15 % |
+| Semana de descarga | cada 3 (−25 %) | cada 4 como mucho (−25 %) | cada 4 como mucho (−20 %) |
+| Sesiones duras además de la tirada | 1 | 1–2 | 1–2 (dos desde 4 días si cabe un día suave o de descanso entre ellas) |
+| Trabajo duro por sesión | −20 % | referencia | +15 % |
+| Tirada larga | relajada, techo −10 % | referencia | techo +10 % |
+
+- Límites que se mantienen en los tres: +10 % sobre la carrera más larga reciente, tope de km semanal, límite de tiempo de la tirada, máximo 2 sesiones de calidad, parte dura ajustada para rondar el 80/20 y descarga cada 3 semanas en principiantes y > 50 años.
+- Los porcentajes son decisiones de entrenador. Los ensayos no dan un ritmo de subida seguro único: subir < 10 % dio las mismas lesiones que subir más rápido en noveles (Buist et al. 2008), y progresar en volumen o en intensidad no cambió el riesgo en populares (Ramskov et al. 2018, Run Clever). Por eso "exigente" añade trabajo poco a poco y no un tercer día duro.
+- Al cambiar una sesión, los mismos tres modos la ofrecen más corta, igual o más larga (una tirada, como mucho un 10 %).
+
 ### Progresión y carga
-- ≤ +8 %/semana con semana de descarga (−25 %) cada 4 semanas (cada 3 en principiantes y > 50 años). Nielsen et al. 2014 (lesión en noveles con incrementos > 30 %/2 sem); Gabbett 2016 (ACWR 0,8–1,3).
+- Modo medio: ≤ +8 %/semana con semana de descarga (−25 %) cada 4 semanas como mucho (cada 3 en principiantes y > 50 años). La descarga cierra una fase cuando se puede y no cae en las semanas específicas previas al afinamiento. Nielsen et al. 2014 (lesión en noveles con incrementos > 30 %/2 sem); Gabbett 2016 (ACWR 0,8–1,3).
 - El ACWR se muestra solo como guía orientativa: su valor predictivo está discutido (Impellizzeri et al. 2020).
 - TRIMP de Banister (1991); fitness/fatiga como EWMA de 42/7 días.
 
