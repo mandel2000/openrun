@@ -5,6 +5,8 @@ import StepProfile from '../components/StepProfile'
 import WorkoutDetail, { Steps, WorkoutMeta } from '../components/WorkoutDetail'
 import { Banner, Empty, Icon, Skeleton } from '../ui'
 import ReadinessCard from '../components/ReadinessCard'
+import { EffortCard } from '../components/Effort'
+import PainCard from '../components/Pain'
 import { ReplanCard } from '../components/Replan'
 import { t } from '../i18n'
 
@@ -250,6 +252,8 @@ export default function TodayPage({ plan, reload, go }: { plan: Plan | null | un
               </div>
             </div>
             <div className="stack">
+              <EffortCard onChanged={reload} />
+              <PainCard onChanged={reload} />
               <ReplanCard onChanged={reload} />
               <ReadinessCard onChanged={reload} />
             </div>

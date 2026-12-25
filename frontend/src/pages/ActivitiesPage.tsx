@@ -8,6 +8,7 @@ export type Act = {
   id: number; date: string; name: string; sport: string; distance_m: number; duration_s: number; pace_s_km?: number
   avg_hr?: number; elevation_gain?: number | null; trimp: number; training_effect?: number; external_id?: string
   analysis?: { verdict: string | null } | null
+  feedback?: { rpe?: number | null } | null
 }
 
 const isRun = (a: Act) => a.sport === 'running' || a.sport.includes('run')
@@ -48,6 +49,7 @@ export function ActFacts({ a }: { a: Act }) {
   if (run && a.pace_s_km) parts.push(<span key="p">{fmtPace(a.pace_s_km)} /km</span>)
   if (run && a.elevation_gain) parts.push(<span key="e" title={t('Elevation gain')}>↑ {Math.round(a.elevation_gain)} m</span>)
   if (a.avg_hr) parts.push(<span key="h" title={t('Average heart rate')}><Icon name="heart" size={12} /> {Math.round(a.avg_hr)}</span>)
+  if (a.feedback?.rpe) parts.push(<span key="r" title={t('Perceived effort, 1 to 10')}>{t('Effort {n}', { n: a.feedback.rpe })}</span>)
   return <div className="meta num act-facts">{parts}</div>
 }
 
@@ -128,7 +130,7 @@ export default function ActivitiesPage() {
           </div>
         </>
       )}
-      {open && <ActivityAnalysisSheet activityId={open.id} title={open.name} laps={!!open.analysis || !!open.external_id?.startsWith('garmin:')} onClose={() => setOpen(null)} />}
+      {open && <ActivityAnalysisSheet activityId={open.id} title={open.name} laps={!!open.analysis || !!open.external_id?.startsWith('garmin:')} onClose={() => { setOpen(null); reload() }} />}
     </div>
   )
 }
