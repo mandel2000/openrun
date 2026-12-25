@@ -450,11 +450,11 @@ def race_pace_intervals(paces: TrainingPaces, zone: str, reps: int, rep_m: int, 
                 _cd(paces)], "high" if zone in ("five_k", "ten_k") else "moderate")
 
 
-def long_run(paces: TrainingPaces, km: float, fast_finish_km: float = 0, fast_zone: str = "marathon", style: str = "easy") -> Workout:
-    km = _round_km(km)
+def long_run(paces: TrainingPaces, km: float, fast_finish_km: float = 0, fast_zone: str = "marathon", style: str = "easy", exact: bool = False) -> Workout:
+    km = round(km, 1) if exact else _round_km(km)
     if style == "progressive":
         a, b = _round_km(km * 0.6), _round_km(km * 0.25)
-        c = max(_round_km(km - a - b), 0.5)
+        c = max(round(km - a - b, 1) if exact else _round_km(km - a - b), 0.5)
         return _mk("long", _("Progressive long run {km} km", km=f"{km:g}"),
                    _("Long run that speeds up: easy, then steady, and the last kilometres at marathon pace. "
                      "Endurance plus pacing practice on tired legs."),
@@ -472,7 +472,7 @@ def long_run(paces: TrainingPaces, km: float, fast_finish_km: float = 0, fast_zo
     if style == "strides":
         return _mk("long", _("Long run {km} km + 4 strides", km=f"{km:g}"),
                    _("Aerobic endurance with 4 relaxed strides at the end to keep some leg speed."),
-                   [_pace_step("run", paces, "long", meters=_round_km(km - 0.8) * 1000),
+                   [_pace_step("run", paces, "long", meters=(round(km - 0.9, 1) if exact else _round_km(km - 0.8)) * 1000),
                     Step("repeat", repeat=4, steps=[_pace_step("run", paces, "repetition", seconds=20), Step("recovery", "time", 60)])], "low")
     if fast_finish_km <= 0:
         return _mk("long", _("Long run {km} km", km=f"{km:g}"),

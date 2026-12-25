@@ -20,9 +20,9 @@ export function AnalysisSummary({ a }: { a: Analysis }) {
     <div className="stack" style={{ gap: 8 }}>
       <div className="row">
         {v && <span className={`chip ${v[1]}`}>{v[0]}</span>}
-        {a.on_target_pct != null && <span className="chip num">{a.on_target_pct}% series en rango</span>}
-        {a.avg_dev_pct != null && <span className="chip num">{a.avg_dev_pct > 0 ? '+' : ''}{a.avg_dev_pct}% vs objetivo</span>}
-        {a.work_hr && <span className="chip num"><Icon name="heart" size={13} />{a.work_hr} ppm en series</span>}
+        {a.on_target_pct != null && <span className="chip num">{t('{n}% of reps in range', { n: a.on_target_pct })}</span>}
+        {a.avg_dev_pct != null && <span className="chip num">{t('{n}% vs target', { n: (a.avg_dev_pct > 0 ? '+' : '') + a.avg_dev_pct })}</span>}
+        {a.work_hr && <span className="chip num"><Icon name="heart" size={13} />{t('{n} bpm in reps', { n: a.work_hr })}</span>}
       </div>
       {a.notes.map((n) => <div key={n} className="small text-2">{n}</div>)}
     </div>
