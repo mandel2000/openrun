@@ -856,6 +856,8 @@ export const es: Record<string, string> = {
   'Hide start and finish': 'Ocultar salida y llegada',
   'Removes 200 m around each end, so your home doesn\'t show.': 'Quita 200 m alrededor de cada extremo, para que no se vea tu casa.',
   'Show heart rate': 'Mostrar frecuencia cardiaca',
+  'Show recoveries': 'Mostrar descansos',
+  'Part': 'Tramo',
   'Share': 'Compartir',
   'Save image': 'Guardar imagen',
   '{n} reps': '{n} series',

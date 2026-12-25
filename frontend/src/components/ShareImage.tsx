@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, type Analysis } from '../api'
 import { t } from '../i18n'
-import { availableDesigns, renderShare, type Design, type Format, type ShareData } from '../share'
+import { availableDesigns, renderShare, segmentsOf, type Design, type Format, type ShareData } from '../share'
 import { Banner, Icon, Segmented, Skeleton } from '../ui'
 import type { Detail } from './ActivityDetail'
 
@@ -16,6 +16,7 @@ export default function ShareImage({ activityId, title, laps, onBack }: { activi
   const [format, setFormat] = useState<Format>('post')
   const [hideEnds, setHideEnds] = useState(true)
   const [hr, setHr] = useState(true)
+  const [rests, setRests] = useState(true)
   const [res, setRes] = useState<Result | null>(null)
 
   useEffect(() => {
@@ -27,19 +28,19 @@ export default function ShareImage({ activityId, title, laps, onBack }: { activi
     return () => { live = false }
   }, [activityId, title, laps])
 
-  const key = `${design}-${format}-${hideEnds}-${hr}`
+  const key = `${design}-${format}-${hideEnds}-${hr}-${rests}`
   // The file is ready before "Share" is tapped: phones only open the share menu right after a tap.
   useEffect(() => {
     if (!data) return
     let live = true, url: string | undefined
-    renderShare(data, { design, format, hideEnds, hr }).then(({ blob, mapMissing }) => {
+    renderShare(data, { design, format, hideEnds, hr, rests }).then(({ blob, mapMissing }) => {
       if (!live) return
       url = URL.createObjectURL(blob)
       const file = new File([blob], `openrun-${data.detail.activity.date ?? activityId}-${design}.png`, { type: 'image/png' })
       setRes({ key, file, url, mapMissing })
     }).catch((e) => { if (live) setRes({ key, error: (e as Error).message }) })
     return () => { live = false; if (url) URL.revokeObjectURL(url) }
-  }, [data, design, format, hideEnds, hr, key, activityId])
+  }, [data, design, format, hideEnds, hr, rests, key, activityId])
 
   const designs = useMemo(() => (data ? availableDesigns(data) : []), [data])
   const ready = res?.key === key ? res : null
@@ -55,6 +56,7 @@ export default function ShareImage({ activityId, title, laps, onBack }: { activi
 
   const back = <button className="btn btn-ghost btn-sm" style={{ alignSelf: 'flex-start' }} onClick={onBack}><Icon name="chevronRight" size={16} className="flip" />{t('Back')}</button>
   if (!data) return <div className="stack">{back}{err ? <Banner tone="bad">{err}</Banner> : <Skeleton h={360} />}</div>
+  const hasRests = segmentsOf(data.analysis).some((s) => s.kind === 'rest')
   const hasRoute = data.detail.coords.length > 1
   const showsRoute = hasRoute && (design === 'map' || design === 'summary')
   return (
@@ -72,6 +74,7 @@ export default function ShareImage({ activityId, title, laps, onBack }: { activi
         <label className="share-opt"><input type="checkbox" checked={hideEnds} onChange={(e) => setHideEnds(e.target.checked)} />
           <span>{t('Hide start and finish')}<br /><span className="small muted">{t('Removes 200 m around each end, so your home doesn\'t show.')}</span></span></label>
       )}
+      {design === 'reps' && hasRests && <label className="share-opt"><input type="checkbox" checked={rests} onChange={(e) => setRests(e.target.checked)} /><span>{t('Show recoveries')}</span></label>}
       {!!data.detail.activity.avg_hr && <label className="share-opt"><input type="checkbox" checked={hr} onChange={(e) => setHr(e.target.checked)} /><span>{t('Show heart rate')}</span></label>}
       {err && <Banner tone="bad">{err}</Banner>}
       <div className="actions">
