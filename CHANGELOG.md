@@ -4,40 +4,72 @@ All notable changes to OpenRun are documented here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-25
+
+A new plan generator with three effort modes, pain and effort tracking, cross-training, images to share and a much clearer app on the phone. The Garmin connection is quieter, tidier and more reliable.
+
+### Upgrade notes
+- Back up the data folder first, as with any upgrade. The database is updated on the first start.
+- Your current plan stays as it is. Create a new one to use the new generator.
+- On Garmin, the workouts of the next 7 days are sent again without pace alerts on easy running, and past sessions created by OpenRun that were not done are deleted from Garmin Connect.
+- The *Heat adjustment* setting and `POST /api/heat/apply` are gone: workouts slowed for heat get their paces back.
+- Installing without Docker: backend dependencies are managed with uv (`backend/pyproject.toml` + `uv.lock`) and `requirements.txt` is gone. `run.sh` still needs only Python and Node.
+
 ### Added
-- intervals.icu (experimental): the next 7 days go to your calendar there, and from it to COROS, Suunto, Wahoo, Amazfit or Huawei watches. *Settings › Data*.
-- Miles, feet, pounds and °F: *Settings › App › Units* (per account; on by default for new accounts in the United States). Activity splits and race strategy go mile by mile, also on the watch, and the coach and notifications follow. Repeats keep their metres and kilometres, as on a track (#27).
-- Cross-training: swap any run for bike, elliptical, swimming or deep-water running (and back), add easy sessions on days without running when creating a plan, or use it while an injury keeps you from running. Rides and swims synced that day complete the session.
-- When a plan ends, OpenRun shows the result and prepares the next one from your current volume, with recovery weeks first after a race.
-- Perceived effort: rate each run 1–10 in Today or in the activity. If several sessions feel harder than expected, OpenRun proposes four lighter days; paces don't change.
-- Pain tracking: say what hurts and how much, and the plan lightens or stops running. Afterwards it brings running back step by step with run–walk sessions, and restores the plan when the pain is gone.
-- Offline copy: Today, Plan, Activities and Races open without a connection with the last data seen on that device. Changes still need a connection, and the copy is deleted when signing in or out.
+
+**Training plans**
+- New plan generator: many more session formats without repeating them in nearby weeks, 1–7 running days on the weekdays you choose, an optional weekly km ceiling, "no hills nearby" and optional strength days (#21, #24, #25).
+- Three effort modes, gentle, medium and demanding, when creating a plan or changing a session. They change volume, progression and the amount of hard work, never your paces or the safety limits (#40).
+- Change any session for another one with the same purpose (#24).
+- Cross-training: swap any run for bike, elliptical, swimming or deep-water running (and back), add easy sessions on days without running when creating a plan, or use it while an injury keeps you from running. Rides and swims synced that day complete the session (#52).
+- When a plan ends, OpenRun shows the result and prepares the next one from your current volume, with recovery weeks first after a race (#52).
+- Perceived effort: rate each run 1–10 in Today or in the activity. If several sessions feel harder than expected, OpenRun proposes four lighter days; paces don't change (#51).
+- Pain tracking: say what hurts and how much, and the plan lightens or stops running. Afterwards it brings running back step by step with run–walk sessions, and restores the plan when the pain is gone (#51).
+
+**Activities**
+- Create an image of a run to share: summary, map, reps, km by km or charts, as a post or a story. The start and finish are hidden by default (#39).
+- Every activity opens with a summary: distance, time, average pace, elevation gain and loss, average and maximum heart rate and cadence (#19).
+
+**Watches and units**
+- intervals.icu (experimental): the next 7 days go to your calendar there, and from it to COROS, Suunto, Wahoo, Amazfit or Huawei watches. *Settings › Data* (#54).
+- Miles, feet, pounds and °F: *Settings › App › Units*. Splits and race strategy go mile by mile, also on the watch, and the coach and notifications follow (#27, #53).
+
+**Accounts and self-hosting**
+- One-time links to reset a forgotten password, a plain-language privacy notice, and *Download my data* and *Delete my account* in Settings (#20).
+- A short tour of the app and instructions to install it on the phone (#20).
+- Encrypted off-site backups to Backblaze B2, optional (#20).
+- The PostgreSQL driver is included, and the tests run on SQLite and PostgreSQL (#28, #29).
+- The running version is shown at the bottom of *Settings* and in `/api/health` (#55).
+
+**Offline**
+- Today, Plan, Activities and Races open without a connection with the last data seen on that device. Changes still need a connection, and the copy is deleted when signing in or out (#44).
+
+### Changed
+- Garmin: no pace alerts on easy, recovery and long runs, warm-ups or cool-downs. The pace goes in the step's note as a guide; intervals, tempo and race pace keep their alerts (#22).
+- The long run is sized to the week and the goal, and varies from week to week; easy days differ in length and style (#24).
+- Workouts are never slowed for heat. The forecast is still shown, as information (#26).
+- **Activities** is its own section, with 3 or 12 months of history, monthly totals, and distance, time, pace, climb and heart rate in each row (#19, #48).
+- Phone layout: Today shows the session, then how you are and then the week. Plan starts at the current week. Settings is split into Account, Data, Training, App and Admin. The coach is in the top bar (#19, #48).
+- Plain language instead of jargon: intensity words instead of Z1–Z6, *Fitness / Fatigue / Freshness* instead of CTL / ATL / TSB, *How you are today* with advice, and the estimated goal time instead of VDOT (#19).
 
 ### Performance
-- The first download is less than half (263 → 116 KB compressed): pages and charts load when needed, and built files are cached for good.
-- Pages show the last data at once and refresh it in the background. The font is served by OpenRun instead of Google Fonts.
-
-### Changed
-- Phone layout: Today shows the session, then how you are (with the check-in) and then the week, and the reasons behind the score are folded. Plan starts at the current week, with past weeks one tap away. Settings is split into Account, Data, Training, App and Admin. Activities are grouped by month with totals, 15 at a time.
-- **Activities** is now its own section (it was the last tab of Progress), with 3 or 12 months of history and totals for distance, time and elevation gain. Each row shows distance, time, pace, climb and heart rate.
-- Every activity opens with a summary: distance, time, average pace, elevation gain and loss, average/max HR and cadence. The elevation profile comes right after the map.
-- Plain language instead of jargon: intensity words instead of Z1–Z6, *Fitness / Fatigue / Freshness / Load vs usual* instead of CTL / ATL / TSB / ACWR (with a one-line explanation), *How you are today* with advice instead of raw HRV numbers, and the plan header shows the estimated goal time instead of VDOT.
-- Today: on rest days the next workout is shown; the week strip shows the km of each day; *Send to watch* is hidden for past or completed workouts.
-- Mobile: Activities takes the Coach slot in the bottom bar; the coach is one tap away in the top bar.
-
-### Changed
-- Backend dependencies are managed with uv (`backend/pyproject.toml` + `uv.lock`); `requirements.txt` is gone. `run.sh` still needs only Python and Node.
-- The PostgreSQL driver is included and CI runs the tests on SQLite and PostgreSQL.
+- The first download is less than half (263 → 116 KB compressed), pages show the last data at once and refresh it in the background, and the font no longer comes from Google (#44).
 
 ### Fixed
-- Garmin: sessions of past days that were not done, and those left behind by earlier plans, are taken off Garmin Connect every morning; skipping a session removes it at once. Done sessions stay, and only workouts created by OpenRun are touched.
-- PostgreSQL: the first invited user could not register.
 - Garmin: the session survives restarts. Tokens that Garmin renews are now saved, a failed sign-in keeps the previous session, and *Settings › Data* tells a rejected session from a temporary failure, with buttons to retry, reconnect or disconnect. By @mjtimblin (#32).
-- Garmin: after a failed connection OpenRun waits before asking again, instead of trying on every page load; if Garmin is limiting requests, it waits for every user of the server. Error messages no longer show internal details.
+- Garmin: after a failed connection OpenRun waits before asking again, instead of trying on every page load, and pauses syncing for 30 minutes if Garmin limits requests (#20, #32).
+- Garmin: sessions of past days that were not done, and those left by earlier plans, are taken off Garmin Connect every morning; skipping a session removes it at once. Done sessions stay (#53).
 - Activity maps show again instead of OpenStreetMap's *Access blocked* notice: map requests now say which site they come from (only the domain, never the page). By @mjtimblin (#30).
-- Half-marathon plans on a low weekly volume build the long run toward 16 km instead of stopping around 10 km, still within +10% per run.
-- A new plan replaces every pending session of the old one (also the changed ones), removes them from the Garmin calendar and keeps the tune-up races already added.
-- Today showed *Week 0/11* with no phase when there were workouts before the plan's first week.
+- Actual vs plan: laps are matched to the right step in sessions with repeats. Recoveries were taken as the reps, and automatic adjustments could slow your paces (#41).
+- Race times written without seconds, like "49" or "1:40", are understood with the distance, and impossible ones give a clear error (#42).
+- Half-marathon plans on a low weekly volume build the long run toward 16 km instead of stopping around 10 km, still within +10% per run (#43).
+- A new plan replaces every pending session of the old one, removes them from the Garmin calendar and keeps the tune-up races already added (#43).
+- Today showed *Week 0/11* with no phase when there were workouts before the plan's first week (#19).
+- PostgreSQL: the first invited user could not register (#47).
+- Buttons and titles that were cut off or covered on phones (#24, #54).
+
+### Security
+- Garmin error messages no longer show internal details (#32), and the folder with its tokens is readable only by the service (#20).
 
 ## [0.2.0] - 2026-10-29
 
@@ -75,6 +107,7 @@ First public release.
 - Installable web app with push notifications; drag and drop to move sessions.
 - Self-hosting: Docker image for amd64/arm64, Docker Compose, `.env` configuration, deep health check, daily database snapshots, uptime workflow with optional ntfy alerts.
 
-[Unreleased]: https://github.com/mandel2000/openrun/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/mandel2000/openrun/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/mandel2000/openrun/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/mandel2000/openrun/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/mandel2000/openrun/releases/tag/v0.1.0
