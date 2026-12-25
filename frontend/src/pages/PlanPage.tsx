@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { addDays, api, DAY_NAMES, daysBetween, DIST_LABEL, fmtDate, iso, PHASE_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type PaceRange, type Plan, type PlanWeek, type Race, type Workout } from '../api'
+import { addDays, api, DAY_NAMES, daysBetween, DIST_LABEL, EFFORT_LABEL, EFFORTS, fmtDate, iso, PHASE_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type Effort, type PaceRange, type Plan, type PlanWeek, type Race, type Workout } from '../api'
 import WorkoutDetail from '../components/WorkoutDetail'
 import { DragGhost, useWorkoutDrag } from '../components/dnd'
 import { Banner, Icon, Sheet, Skeleton } from '../ui'
@@ -41,7 +41,7 @@ const clock = (v: string) => {
 export function planPrefs(plan?: Plan | null): Record<string, unknown> | undefined {
   if (!plan) return undefined
   const base = {
-    goal: plan.goal, ...(plan.level ? { level: plan.level } : {}), goal_time: plan.goal_time ?? '',
+    goal: plan.goal, ...(plan.level ? { level: plan.level } : {}), ...(plan.effort ? { effort: plan.effort } : {}), goal_time: plan.goal_time ?? '',
     race_date: plan.race_date && plan.race_date > iso(new Date()) ? plan.race_date : '',  // a past race is not a target any more
   }
   if (!plan.run_days) return base
@@ -51,10 +51,16 @@ export function planPrefs(plan?: Plan | null): Record<string, unknown> | undefin
   }
 }
 
+const EFFORT_HELP: Record<Effort, string> = {
+  easy: t('One hard session a week, shorter, with a slow build-up and a recovery week every 3. To enjoy it or come back.'),
+  medium: t('The usual balance between progress and recovery.'),
+  demanding: t('More km and more reps, with up to two hard sessions a week from 4 running days. If you recover well.'),
+}
+
 export function PlanForm({ onCreated, onCancel, initial }: { onCreated: () => void; onCancel?: () => void; initial?: Record<string, unknown> }) {
   const [f, setF] = useState(() => ({
     goal: 'half', race_date: '', weeks: '', run_days: DEFAULT_RUN_DAYS, long_run_day: 6, current_weekly_km: '25' as number | string,
-    longest_recent_run_km: '12' as number | string, level: 'intermediate', recent_race_distance: '10k', recent_race_time: '', goal_time: '',
+    longest_recent_run_km: '12' as number | string, level: 'intermediate', effort: 'medium' as Effort, recent_race_distance: '10k', recent_race_time: '', goal_time: '',
     max_weekly_km: '' as number | string, hills: true, include_strength: false, strength_days: [] as number[], ...initial,
   }))
   const [busy, setBusy] = useState(false)
@@ -138,6 +144,17 @@ export function PlanForm({ onCreated, onCancel, initial }: { onCreated: () => vo
             <option value="beginner">{t('Beginner')}</option><option value="intermediate">{t('Intermediate')}</option><option value="advanced">{t('Advanced')}</option>
           </select>
         </label>
+        <div className="field" style={{ gridColumn: '1 / -1' }}>
+          <span id="pf-effort">{t('Effort')}</span>
+          <div className="choice-grid" role="group" aria-labelledby="pf-effort">
+            {EFFORTS.map(([v, l]) => (
+              <button key={v} type="button" className={`choice${f.effort === v ? ' on' : ''}`} aria-pressed={f.effort === v} onClick={() => set('effort', v)}>
+                <b>{l}</b><span className="small text-2">{EFFORT_HELP[v]}</span>
+              </button>
+            ))}
+          </div>
+          <span className="small muted">{t('The mode changes how much you train, not your paces.')}</span>
+        </div>
         <label className="field">{t('Hills nearby?')}
           <select value={f.hills ? '1' : '0'} onChange={(e) => set('hills', e.target.value === '1')}>
             <option value="1">{t('Yes')}</option><option value="0">{t('No (swap hill sessions for fartlek)')}</option>
@@ -244,7 +261,7 @@ function VolumeChart({ plan, onPick }: { plan: Plan; onPick: (i: number) => void
           if (i) onPick(i)
         }}>
         <XAxis dataKey="name" stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} />
-        <YAxis stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} width={40} unit=" km" />
+        <YAxis stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} width={48} tickFormatter={(v) => `${v}\u00a0km`} />
         <Tooltip cursor={{ fill: c.border, opacity: 0.4 }} contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, color: 'var(--text)' }}
           formatter={(v, n) => [`${v} km`, n === 'plan' ? t('Planned') : t('Done')]}
           labelFormatter={(l, p) => `${l} · ${t('{pct}% low intensity', { pct: p?.[0]?.payload?.low ?? '' })}`} />
@@ -432,6 +449,7 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
             <h2>{plan.name}</h2>
             <div className="row small muted" style={{ marginTop: 6 }}>
               <span className="chip">{Object.fromEntries(GOALS)[plan.goal] ?? plan.goal}</span>
+              {plan.effort && <span className="chip">{t('Effort')}: {EFFORT_LABEL[plan.effort].toLowerCase()}</span>}
               <span>{fmtDate(plan.start_date, { day: 'numeric', month: 'short' })} → {plan.race_date ? fmtDate(plan.race_date, { day: 'numeric', month: 'short' }) : fmtDate(plan.weeks[plan.weeks.length - 1].end, { day: 'numeric', month: 'short' })}</span>
               {plan.predictions_start?.[plan.goal] && plan.predictions_end?.[plan.goal]
                 ? <span className="num" title={`VDOT ${plan.vdot_start}${plan.vdot_goal ? ` → ${plan.vdot_goal}` : ''}`}>{t('Estimated time')} {plan.predictions_start[plan.goal].time} → <b>{plan.predictions_end[plan.goal].time}</b></span>

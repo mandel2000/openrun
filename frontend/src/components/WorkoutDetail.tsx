@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { api, fmtDate, fmtDur, fmtPace, iso, PHASE_LABEL, STATUS_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type Step, type Workout } from '../api'
+import { api, EFFORTS, fmtDate, fmtDur, fmtPace, iso, PHASE_LABEL, STATUS_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type Effort, type Step, type Workout } from '../api'
 import { ExerciseList, RoutineBlock } from './Exercises'
-import { Banner, Icon, Sheet, Skeleton } from '../ui'
+import { Banner, Icon, Segmented, Sheet, Skeleton } from '../ui'
 import StepProfile, { KIND } from './StepProfile'
 import { t } from '../i18n'
 
@@ -50,14 +50,26 @@ export function WorkoutMeta({ w }: { w: Workout }) {
 type Alt = Pick<Workout, 'type' | 'title' | 'description' | 'intensity' | 'distance_km' | 'duration_min' | 'steps'> & { key: string; same_stimulus: boolean }
 
 /** Other sessions that can take this one's place: same stimulus first, an easier option last. */
-function SwapList({ w, busy, onPick }: { w: Workout; busy: boolean; onPick: (a: Alt) => void }) {
-  const alts = useApi<Alt[]>(`/api/workouts/${w.id}/alternatives`)
-  if (alts.error) return <Banner tone="bad">{alts.error}</Banner>
-  if (!alts.data) return <Skeleton h={120} />
-  if (!alts.data.length) return <p className="small muted">{t('There are no alternatives for this workout.')}</p>
+function SwapList({ w, busy, onPick }: { w: Workout; busy: boolean; onPick: (a: Alt, effort: Effort) => void }) {
+  const [effort, setEffort] = useState<Effort>('medium')
   return (
     <div className="stack" style={{ gap: 8 }}>
-      <p className="small text-2" style={{ margin: 0 }}>{t('Pick another session for that day. The first ones train the same thing in a different format; the week\'s load stays about the same.')}</p>
+      <Segmented label={t('Effort')} value={effort} onChange={setEffort} options={EFFORTS} />
+      <p className="small text-2" style={{ margin: 0 }}>{effort === 'easy' ? t('Shorter sessions with less hard running, at the same paces.')
+        : effort === 'demanding' ? t('Longer sessions with more hard running, at the same paces. Only if you feel fresh.')
+          : t('Pick another session for that day. The first ones train the same thing in a different format; the week\'s load stays about the same.')}</p>
+      <AltCards key={effort} w={w} effort={effort} busy={busy} onPick={(a) => onPick(a, effort)} />
+    </div>
+  )
+}
+
+function AltCards({ w, effort, busy, onPick }: { w: Workout; effort: Effort; busy: boolean; onPick: (a: Alt) => void }) {
+  const alts = useApi<Alt[]>(`/api/workouts/${w.id}/alternatives?effort=${effort}`)
+  if (alts.error) return <Banner tone="bad">{alts.error}</Banner>
+  if (!alts.data) return <Skeleton h={120} />
+  if (!alts.data.length) return <p className="small muted" style={{ margin: 0 }}>{t('There are no alternatives for this workout.')}</p>
+  return (
+    <>
       {alts.data.map((a) => (
         <button key={a.key} className="altcard" disabled={busy} style={{ ['--zc' as string]: zoneVar(workoutLevel({ ...a, sport: 'running' })) }} onClick={() => onPick(a)}>
           <span className="row spread" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
@@ -70,7 +82,7 @@ function SwapList({ w, busy, onPick }: { w: Workout; busy: boolean; onPick: (a: 
           <span className="small text-2 clamp3">{a.description}</span>
         </button>
       ))}
-    </div>
+    </>
   )
 }
 
@@ -100,11 +112,11 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
       setBusy(false)
     }
   }
-  const swap = async (a: Alt) => {
+  const swap = async (a: Alt, effort: Effort) => {
     setBusy(true)
     setMsg(null)
     try {
-      const r = await api.post<Workout & { warnings: string[]; watch: { ok: number; failed: number } }>(`/api/workouts/${w.id}/swap`, { key: a.key })
+      const r = await api.post<Workout & { warnings: string[]; watch: { ok: number; failed: number } }>(`/api/workouts/${w.id}/swap`, { key: a.key, effort })
       setW(r)
       setSwapping(false)
       setMsg({ tone: r.watch.failed ? 'bad' : r.warnings.length ? 'info' : 'ok',
