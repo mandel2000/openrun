@@ -75,6 +75,16 @@ python -m app.offsite download latest /data/restaurada.db
 
 Para la app, sustituye `openrun.db` por el fichero restaurado (borra también `openrun.db-wal` y `openrun.db-shm`) y vuelve a arrancarla. `python -m app.offsite decrypt <fichero> <salida.db>` descifra una copia descargada desde la web de B2.
 
+## Sesión de Garmin
+
+Solo se guardan los tokens de la sesión, nunca la contraseña. En *Ajustes › Datos › Garmin Connect*:
+
+- **Desconectado**: no hay sesión guardada. Conecta con normalidad.
+- **Sesión rechazada**: Garmin ha rechazado la sesión guardada. Pulsa *Volver a conectar*; la anterior se conserva hasta que la nueva funciona y queda guardada.
+- **No disponible temporalmente**: no se ha podido comprobar (red, límite de peticiones o fichero ilegible). La sesión no se borra. OpenRun lo vuelve a intentar solo (al minuto, o a los 30 si Garmin está limitando) o al pulsar *Reintentar*.
+
+Si pide volver a conectar tras cada reinicio o no puede guardar la sesión: `/data` tiene que ser un volumen persistente, el usuario 1000 del contenedor debe poder escribir en `/data/garmin` y tiene que quedar espacio en disco.
+
 ## Usuarios
 
 - Cada usuario tiene sus propios datos: plan, entrenos, actividades, salud, carreras, chat del coach, ajustes y cuenta de Garmin. Toda tabla de datos lleva `user_id` y el filtro se aplica en el ORM (`app/tenancy.py`): una consulta sin usuario en contexto falla en vez de devolver datos de otro.

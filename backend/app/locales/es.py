@@ -27,7 +27,6 @@ ES = {
     "Notifications unavailable: {e}": "Notificaciones no disponibles: {e}",
     "Could not download the Garmin data: {e}": "No se pudieron descargar los datos de Garmin: {e}",
     "Could not read the Garmin laps: {e}": "No se pudieron leer las vueltas de Garmin: {e}",
-    "Garmin login failed: {e}": "Login Garmin falló: {e}",
     "Sync failed: {e}": "Sync falló: {e}",
     "Unsupported format: {name}": "Formato no soportado: {name}",
     "Cannot find {host}": "No se encuentra {host}",
@@ -438,4 +437,9 @@ ES = {
     "There is no time to recover before that race: pick a later one, or skip the recovery weeks.": "No da tiempo a recuperar antes de esa carrera: elige una más tarde o quita las semanas de recuperación.",
     "There is no full rest day left in the week: leave at least one if you feel tired.": "No queda ningún día de descanso completo en la semana: deja al menos uno si te notas cansado/a.",
     "Only runs can be swapped for cross-training": "Solo las carreras se pueden cambiar por entrenamiento cruzado",
+    'Garmin is limiting requests. Wait a few minutes before retrying. Your saved session has been kept.': 'Garmin está limitando las solicitudes. Espera unos minutos antes de reintentarlo. Se ha conservado tu sesión guardada.',
+    'Garmin rejected the login or saved session. Reconnect with your Garmin credentials; check your email and password or MFA code.': 'Garmin ha rechazado el inicio de sesión o la sesión guardada. Vuelve a conectar con tus credenciales de Garmin; comprueba el correo y la contraseña o el código de verificación.',
+    'Garmin is temporarily unavailable. Check your network and try again. If this persists, check that the saved session is readable or reconnect.': 'Garmin no está disponible temporalmente. Comprueba la red e inténtalo de nuevo. Si persiste, comprueba que la sesión guardada se pueda leer o vuelve a conectar.',
+    'Could not save the Garmin session. Check that the data directory is writable by the container user and has free space.': 'No se ha podido guardar la sesión de Garmin. Comprueba que el usuario del contenedor tenga permiso de escritura en el directorio de datos y que haya espacio libre.',
+    'Could not remove the saved Garmin session. Check that the data directory is writable, then retry Disconnect.': 'No se ha podido eliminar la sesión guardada de Garmin. Comprueba los permisos de escritura del directorio de datos y vuelve a pulsar Desconectar.',
 }

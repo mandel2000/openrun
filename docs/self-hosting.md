@@ -124,6 +124,17 @@ Everything lives in the data folder (`/data` in the container, `~/.openrun/` loc
 
 The daily snapshots protect against mistakes, not against losing the disk. For that, turn on **encrypted off-site copies**.
 
+### Garmin session storage troubleshooting
+
+If Garmin asks to reconnect after every restart, or OpenRun says it could not save the session:
+
+- `/data` must be a persistent volume or folder; without one, the tokens go away with the container.
+- The container runs as uid 1000, which must be able to write there: `docker exec <container> sh -c 'id -u; ls -ld /data /data/garmin; touch /data/garmin/.t && rm /data/garmin/.t && echo writable'`. For a folder of the host, `chown -R 1000:1000 <folder>`.
+- Check the free space (`df -h`).
+- The log says `Garmin session restoration failed` or `Garmin token persistence failed` with the kind of error. It never contains tokens or your email.
+
+What each state in Settings means: [integrations.md](integrations.md#saved-sessions-and-reconnect-recovery).
+
 ### Off-site copies (Backblaze B2)
 
 Each daily snapshot is gzipped, encrypted with AES-256-GCM (key derived with scrypt from your passphrase) and uploaded to a Backblaze B2 bucket. The provider only ever sees ciphertext. The last 30 copies are kept.

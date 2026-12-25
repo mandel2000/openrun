@@ -1,6 +1,6 @@
 import { guessUnits, setUnits, type Units } from './units'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
-import { api, clearCache, type Plan } from './api'
+import { api, clearCache, type GStatus, type Plan } from './api'
 import TodayPage from './pages/TodayPage'
 import type { OnbState } from './components/Onboarding'
 import PrivacySheet from './components/Privacy'
@@ -39,8 +39,6 @@ const readHash = (): Tab => {
   return TABS.some(([k]) => k === h) ? h : 'hoy'
 }
 
-type GStatus = { connected: boolean; name?: string; last_sync?: string | null }
-
 function ago(isoTs?: string | null) {
   if (!isoTs) return t('never')
   const m = Math.round((Date.now() - new Date(isoTs).getTime()) / 60000)
@@ -51,7 +49,11 @@ function SyncChip({ st, onSynced }: { st: GStatus | null; onSynced: () => void }
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   if (!st) return null
-  if (!st.connected) return <a className="chip chip-warn" href="#ajustes/datos" aria-label={t('Connect Garmin')}><Icon name="watch" size={14} /><span className="topbar-label">{t('Connect Garmin')}</span><span className="topbar-short">Garmin</span></a>
+  if (!st.connected) {
+    const label = st.state === 'unavailable' ? t('Garmin temporarily unavailable')
+      : st.state === 'reconnect_required' ? t('Reconnect Garmin') : t('Connect Garmin')
+    return <a className="chip chip-warn" href="#ajustes/datos" title={st.error ?? label} aria-label={label}><Icon name="watch" size={14} /><span className="topbar-label">{label}</span><span className="topbar-short">Garmin</span></a>
+  }
   return (
     <button className="btn btn-sm btn-ghost" disabled={busy} title={err ?? t('Sync with Garmin')} aria-label={t('Sync with Garmin')}
       onClick={async () => {
@@ -267,6 +269,8 @@ export default function App() {
   }, [me])
   const go = (t: string) => { window.location.hash = t }
   const synced = () => { reload(); loadStatus(); setTick((x) => x + 1) }
+  // Auth actions refresh the indicator without bumping tick: remounting Settings
+  // here would discard the pending MFA form and recovery errors.
 
   if (needPin) return <AuthScreen onOk={() => { clearCache(); setPlan(undefined); setNeedPin(false); loadMe(); synced() }} />
   return (
@@ -304,7 +308,7 @@ export default function App() {
           {tab === 'carreras' && <RacesPage plan={plan ?? null} reload={reload} />}
           {tab === 'progreso' && <ProgressPage />}
           {tab === 'coach' && <CoachPage onChange={reload} />}
-          {tab === 'ajustes' && <SettingsPage onChange={synced} me={me} onMe={loadMe} />}
+          {tab === 'ajustes' && <SettingsPage onChange={synced} onGarminAuthChange={() => { reload(); loadStatus() }} me={me} onMe={loadMe} />}
           </Suspense>
         </main>
       </div>

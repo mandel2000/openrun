@@ -34,7 +34,7 @@ Checks (CI runs the same on every pull request):
 
 ```bash
 cd backend && uv run ruff check . && uv run pytest -q
-cd frontend && npm run lint && npm run i18n:check && npm run build
+cd frontend && npm run lint && npm run i18n:check && npm test && npm run build
 ```
 
 ## Workflow

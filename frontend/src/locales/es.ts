@@ -1,6 +1,7 @@
 // Spanish UI strings, keyed by the English text used in the code (see src/i18n.ts).
 export const es: Record<string, string> = {
   'Close': 'Cerrar',
+  'Retry': 'Reintentar',
   'Connect Garmin': 'Conectar Garmin',
   'Sync with Garmin': 'Sincronizar con Garmin',
   'Checking invitation…': 'Comprobando invitación…',
@@ -952,4 +953,10 @@ export const es: Record<string, string> = {
   '{n} upcoming workouts in your calendar': '{n} próximos entrenos en tu calendario',
   'Send now': 'Enviar ahora',
   'Experimental': 'Experimental',
+  "Reconnect required": "Sesión rechazada",
+  "Temporarily unavailable": "No disponible temporalmente",
+  "Reconnect": "Volver a conectar",
+  "Garmin temporarily unavailable": "Garmin no disponible",
+  "Reconnect Garmin": "Volver a conectar Garmin",
+  "Loading…": "Cargando…",
 }

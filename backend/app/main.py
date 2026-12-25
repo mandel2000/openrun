@@ -21,7 +21,7 @@ from .ai import coach
 from .db import get_session, init_db
 from .i18n import _
 from .integrations import intervals, orycron, zepp
-from .integrations.garmin import garmin, workout_to_garmin
+from .integrations.garmin import auth_error_message, garmin, workout_to_garmin
 from .training import load
 from .training.vdot import RACE_DISTANCES_M, parse_time, race_predictions, training_paces, vdot_from_race
 
@@ -1001,8 +1001,8 @@ class MfaIn(BaseModel):
 
 
 @app.get("/api/garmin/status")
-def garmin_status(s: Session = DB):
-    return {**garmin.status(), "last_sync": S.meta_get(s, "garmin_metrics").get("synced_at")}
+def garmin_status(retry: bool = False, s: Session = DB):
+    return {**garmin.status(retry), "last_sync": S.meta_get(s, "garmin_metrics").get("synced_at")}
 
 
 @app.post("/api/garmin/login")
@@ -1010,7 +1010,7 @@ def garmin_login(body: GarminLogin):
     try:
         return garmin.login(body.email, body.password)
     except Exception as e:  # noqa: BLE001
-        raise HTTPException(400, _("Garmin login failed: {e}", e=e)) from e
+        raise HTTPException(400, auth_error_message(e)) from e
 
 
 @app.post("/api/garmin/mfa")
@@ -1018,12 +1018,15 @@ def garmin_mfa(body: MfaIn):
     try:
         return garmin.submit_mfa(body.code)
     except Exception as e:  # noqa: BLE001
-        raise HTTPException(400, str(e)) from e
+        raise HTTPException(400, auth_error_message(e)) from e
 
 
 @app.post("/api/garmin/logout")
 def garmin_logout():
-    garmin.logout()
+    try:
+        garmin.logout()
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, auth_error_message(e)) from e
     return {"ok": True}
 
 
