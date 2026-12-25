@@ -85,13 +85,34 @@ Text is written in English in the code and looked up per language, gettext style
 - The AI coach's prompts are in English and ask the model to answer in the user's language.
 - **New language**: add its code to `LANGS` in `frontend/src/i18n.ts` and `app/i18n.py`, then create `locales/<code>.ts` and `locales/<code>.py` by copying the Spanish files. Native speakers who know running vocabulary make the best translations.
 
+## Definition of done
+
+A change is finished when:
+
+- it has automated tests, and a bug fix has one that fails without the fix;
+- it was tried in the app: at 320 and 375 px wide, in English and Spanish, if it touches the interface;
+- the documentation says what the user needs to know;
+- `CHANGELOG.md` has a line under *Unreleased*, written for the person who uses the app: what changes for them, not how it was done (CI asks for it in `feat`, `fix` and `perf` pull requests). Mention the issue or pull request and the contributor;
+- CI is green. Nobody pushes to `main` directly.
+
 ## Releases
 
-Maintainers release from `main`:
+Every version has its number, its changelog section, a git tag, a GitHub release and a container image, all with the same content. [Semantic Versioning](https://semver.org), `0.x` while the API settles:
 
-1. Move the `Unreleased` items in [CHANGELOG.md](CHANGELOG.md) under a new version and date ([Semantic Versioning](https://semver.org): new features → minor, fixes → patch, breaking changes → major; `0.x` while the API settles).
-2. Bump `version` in `backend/pyproject.toml` and `frontend/package.json`; commit as `chore(release): vX.Y.Z` through a pull request.
-3. Tag the merge commit `vX.Y.Z` and push the tag. The release workflow publishes `ghcr.io/mandel2000/openrun:X.Y.Z` (amd64/arm64) and the GitHub release with that changelog section.
+| Change | Version |
+|---|---|
+| New features, or anything that needs action when upgrading | minor: `0.3.0` → `0.4.0` |
+| Only fixes and performance | patch: `0.3.0` → `0.3.1` |
+
+Maintainers release from an up-to-date `main`:
+
+1. `git switch -c chore/release-X.Y.Z && python scripts/release.py prepare X.Y.Z`. It moves *Unreleased* to the new version with today's date and bumps `pyproject.toml`, `uv.lock`, `package.json` and `package-lock.json`.
+2. Edit that section: group and shorten the entries, start with one or two sentences on what matters, and add **Upgrade notes** if anything needs attention.
+3. Pull request titled `chore(release): vX.Y.Z`; squash-merge when CI is green.
+4. Tag that commit: `git switch main && git pull && git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z`. The release workflow checks tag, versions and changelog, runs all of CI again, publishes `ghcr.io/mandel2000/openrun:X.Y.Z` (amd64 and arm64) and creates the GitHub release with that section. If anything fails, nothing is released.
+5. Update the servers and check that `GET /api/health` answers the new `version` and `GET /api/health?deep=1` answers `"ok": true`. The version is also at the bottom of *Settings*.
+
+**A release went wrong?** Don't move or reuse a published tag: servers go back to the previous image (`OPENRUN_VERSION=X.Y.Z` in Docker Compose; restore the database snapshot of that day only if the data was damaged), and the fix goes out as a new patch version.
 
 ## License
 

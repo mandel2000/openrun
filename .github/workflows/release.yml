@@ -2,7 +2,8 @@ name: Release
 
 # Pushing a tag vX.Y.Z publishes the container image to GitHub Container Registry
 # (ghcr.io/<owner>/openrun:X.Y.Z, :X.Y and :latest, for amd64 and arm64) and creates a
-# GitHub release whose notes come from the matching CHANGELOG.md section.
+# GitHub release whose notes come from the matching CHANGELOG.md section. Before that, every CI
+# check runs again on the tagged commit. How to make a release: CONTRIBUTING.md › Releases.
 on:
   push:
     tags: ["v*.*.*"]
@@ -12,7 +13,19 @@ permissions:
   packages: write
 
 jobs:
+  verify:
+    # the tag, the version files and the changelog must say the same, or nothing is published
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 scripts/release.py check --tag "$GITHUB_REF_NAME"
+
+  ci:
+    needs: verify
+    uses: ./.github/workflows/ci.yml
+
   image:
+    needs: ci
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -48,10 +61,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Release notes from CHANGELOG.md
-        run: |
-          v="${GITHUB_REF_NAME#v}"
-          awk -v v="$v" '$0 ~ "^## \\[" v "\\]" {on=1; next} /^## \[/ {on=0} on' CHANGELOG.md > notes.md
-          [ -s notes.md ] || echo "See CHANGELOG.md" > notes.md
+        run: python3 scripts/release.py notes "${GITHUB_REF_NAME#v}" > notes.md
       - env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md

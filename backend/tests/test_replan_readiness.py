@@ -133,7 +133,7 @@ def test_deep_health_reports_stalled_scheduler(monkeypatch):
 
     from app import main, scheduler
     c = TestClient(main.app)
-    assert c.get("/api/health").json() == {"ok": True}
+    assert c.get("/api/health").json()["ok"] is True
     monkeypatch.setitem(scheduler.STATE, "running", True)
     monkeypatch.setitem(scheduler.STATE, "interval_s", 60)
     monkeypatch.setitem(scheduler.STATE, "last_tick", dt.datetime.now().isoformat())

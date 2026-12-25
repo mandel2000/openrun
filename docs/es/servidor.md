@@ -115,6 +115,10 @@ Avisos: entreno del día tras la rutina de la mañana, análisis de cada carrera
 3. Cambia la variable `OPENRUN_PUBLIC_URL` a la nueva dirección y redespliega.
 4. En el móvil, abre la nueva dirección, inicia sesión, vuelve a añadirla a la pantalla de inicio y reactiva las notificaciones (son por dominio).
 
+## Versiones
+
+La versión instalada aparece al final de *Ajustes* y en `GET /api/health`. Los cambios de cada una, con notas de actualización, están en [CHANGELOG.md](../../CHANGELOG.md) (en inglés). Para volver a una anterior con Docker Compose: `OPENRUN_VERSION=X.Y.Z`.
+
 ## Monitorización
 
 - `GET /api/health` responde siempre (lo usa el healthcheck del contenedor). `GET /api/health?deep=1` comprueba además la base de datos, que el planificador interno siga ejecutándose y que la última copia de seguridad no haya fallado; si algo va mal responde 503 con la lista de problemas.

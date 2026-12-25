@@ -2,7 +2,7 @@ import { getUnits, setUnits, type Units } from '../units'
 import { useEffect, useRef, useState } from 'react'
 import { api, fmtDate, useApi, type GStatus } from '../api'
 import type { Me } from '../App'
-import { DONATE_URL, REPO_URL } from '../project'
+import { DONATE_URL, RELEASE_URL, REPO_URL, VERSION } from '../project'
 import { Banner, Icon, Segmented, Sheet, type IconName } from '../ui'
 import { getLang, LANGS, locale, setLang, t, type Lang } from '../i18n'
 import { isIOS, isStandalone } from '../device'
@@ -984,7 +984,7 @@ export default function SettingsPage({ onChange, onGarminAuthChange, me, onMe }:
       {sec === 'entreno' && <><ProfileCard /><AutomationCard selfHost={selfHost} /><CoachCard admin={admin} /></>}
       {sec === 'app' && <><NotificationsCard /><MobileCard data={net.data ?? null} selfHost={selfHost} /></>}
       {sec === 'admin' && me && <UsersCard me={me} />}
-      <p className="small muted">OpenRun · {t('only you can see your data')} · {fmtDate(new Date().toISOString().slice(0, 10), { year: 'numeric' })}</p>
+      <p className="small muted"><a href={RELEASE_URL} target="_blank" rel="noreferrer" aria-label={t('What is new in version {v}', { v: VERSION })} style={{ color: 'inherit' }}>OpenRun {VERSION}</a> · {t('only you can see your data')} · {fmtDate(new Date().toISOString().slice(0, 10), { year: 'numeric' })}</p>
     </div>
   )
 }
