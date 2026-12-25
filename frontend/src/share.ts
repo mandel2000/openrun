@@ -1,4 +1,4 @@
-import { fmtDate, fmtPace, fmtTime, zoneLevel, type Analysis, type LapRow } from './api'
+import { fmtDate, fmtPace, fmtTime, zoneLevel, type Analysis } from './api'
 import type { Detail } from './components/ActivityDetail'
 import { locale, t } from './i18n'
 import { smooth } from './streams'
@@ -8,7 +8,7 @@ import { smooth } from './streams'
 export type Design = 'summary' | 'map' | 'reps' | 'splits' | 'charts'
 export type Format = 'post' | 'story'
 export type ShareData = { title: string; detail: Detail; analysis: Analysis | null }
-export type ShareOptions = { design: Design; format: Format; hideEnds: boolean; hr: boolean }
+export type ShareOptions = { design: Design; format: Format; hideEnds: boolean; hr: boolean; rests: boolean }
 
 type Ctx = CanvasRenderingContext2D
 type Box = { x: number; y: number; w: number; h: number }
@@ -27,38 +27,64 @@ const num = (v: number, digits = 0) => v.toLocaleString(locale(), { minimumFract
 
 /* ---------- data ---------- */
 
-/** The hard repeats of a session, or [] when it had none (automatic 1 km laps don't count). */
-export function repsOf(a: Analysis | null): LapRow[] {
-  const laps = (a?.laps ?? []).filter((l) => l.pace && l.distance_m >= 50)
-  const planned = laps.filter((l) => l.kind === 'run' && l.zone && HARD.has(l.zone))
-  if (planned.length > 1) return planned
-  if (!laps.some((l) => l.type === 'REST' || l.type === 'RECOVERY')) return []
-  // a long easy block before the strides is not a repeat: a repeat has a recovery next to it
-  const rest = (l?: LapRow) => l?.type === 'REST' || l?.type === 'RECOVERY'
-  const free = laps.filter((l, i) => (l.type === 'ACTIVE' || l.type === 'INTERVAL') && !(l.zone && !HARD.has(l.zone)) && (rest(laps[i - 1]) || rest(laps[i + 1])))
-  return free.length > 1 ? free : []
+type Segment = { kind: 'rep' | 'rest' | 'easy'; step: number | null; type: string; m: number; s: number; pace: number; hr: number | null; zone: string | null; run: boolean }
+
+/** The whole session in order: easy blocks, fast repeats and recoveries. [] when it had no repeats
+ * (automatic 1 km laps don't count). */
+export function segmentsOf(a: Analysis | null): Segment[] {
+  const segs: Segment[] = []
+  for (const l of a?.laps ?? []) {
+    const isRest = l.type === 'REST' || l.type === 'RECOVERY' || l.kind === 'recovery' || l.kind === 'rest'
+    const s = isRest ? l.elapsed_s ?? l.duration_s : l.duration_s
+    if (s < 5 && l.distance_m < 30) continue // leftover lap from pressing stop
+    const prev = segs[segs.length - 1]
+    if (prev && l.step != null && prev.step === l.step) { // automatic laps inside one step
+      prev.hr = prev.hr && l.avg_hr ? (prev.hr * prev.s + l.avg_hr * s) / (prev.s + s) : prev.hr ?? l.avg_hr
+      prev.m += l.distance_m
+      prev.s += s
+    } else segs.push({ kind: isRest ? 'rest' : 'easy', step: l.step, type: l.type, m: l.distance_m, s, pace: 0, hr: l.avg_hr, zone: l.zone, run: l.kind === 'run' })
+  }
+  for (const x of segs) x.pace = x.m >= 20 ? x.s / (x.m / 1000) : Infinity
+  const moving = segs.filter((x) => x.kind !== 'rest' && x.pace < Infinity)
+  const planned = moving.filter((x) => x.run && x.zone && HARD.has(x.zone))
+  // without a plan, a repeat is an active lap with a recovery next to it
+  const free = segs.filter((x, i) => moving.includes(x) && (x.type === 'ACTIVE' || x.type === 'INTERVAL') && !(x.zone && !HARD.has(x.zone))
+    && (segs[i - 1]?.kind === 'rest' || segs[i + 1]?.kind === 'rest'))
+  const reps = planned.length > 1 ? planned : free
+  if (reps.length < 2) return []
+  for (const x of reps) x.kind = 'rep'
+  return segs
 }
 
-/** "6 × 1 km", "8 × 1′", "7 reps" or "3 blocks", from what the laps have in common. */
-export function repsHeading(reps: LapRow[]): string {
+const fmtSecs = (s: number) => (s < 60 ? `${s}″` : s % 60 ? fmtTime(s) : `${s / 60}′`)
+const fmtMetres = (m: number) => (m >= 1000 ? `${num(m / 1000, m % 1000 ? 1 : 0)} km` : `${m} m`)
+
+/** Size of a repeat as it was planned, "20″" or "1 km", or null when they are not alike. */
+function repSize(reps: Segment[]): string | null {
+  // round value shared by every rep and how far off they are; the closest of time and distance wins
+  const alike = (v: number[], step: number, slack: number) => {
+    const near = Math.max(1, Math.round(v.reduce((x, y) => x + y, 0) / v.length / step)) * step
+    return { near, off: Math.max(...v.map((x) => Math.max(0, Math.abs(x - near) - slack) / near)) }
+  }
+  const secs = reps.map((r) => r.s)
+  const time = alike(secs, Math.min(...secs) < 60 ? 5 : 15, 1), dist = alike(reps.map((r) => r.m), 100, 0)
+  if (Math.min(time.off, dist.off) > 0.02) return null
+  return dist.off <= time.off ? fmtMetres(dist.near) : fmtSecs(time.near)
+}
+
+/** "6 × 1 km", "8 × 1′", "7 reps" or "3 blocks", from what the repeats have in common. */
+function repsHeading(reps: Segment[]): string {
   const n = reps.length
   if (new Set(reps.map((r) => r.zone)).size > 1) return t('{n} blocks', { n }) // progression runs and mixed sessions
-  // round value shared by every rep and how far off they are; the closest of time and distance wins
-  const alike = (v: number[], step: number) => {
-    const near = Math.max(1, Math.round(v.reduce((x, y) => x + y, 0) / n / step)) * step
-    return { near, off: Math.max(...v.map((x) => Math.abs(x - near) / near)) }
-  }
-  const time = alike(reps.map((r) => r.duration_s), 15), dist = alike(reps.map((r) => r.distance_m), 100)
-  if (Math.min(time.off, dist.off) > 0.02) return t('{n} reps', { n })
-  if (dist.off <= time.off) return `${n} × ${dist.near >= 1000 ? `${num(dist.near / 1000, dist.near % 1000 ? 1 : 0)} km` : `${dist.near} m`}`
-  return `${n} × ${time.near % 60 ? (time.near < 60 ? `${time.near}″` : fmtTime(time.near)) : `${time.near / 60}′`}`
+  const size = repSize(reps)
+  return size ? `${n} × ${size}` : t('{n} reps', { n })
 }
 
 export function availableDesigns(d: ShareData): Design[] {
   const s = d.detail.streams
   const out: Design[] = ['summary']
   if (d.detail.coords.length > 1) out.push('map')
-  if (repsOf(d.analysis).length) out.push('reps')
+  if (segmentsOf(d.analysis).length) out.push('reps')
   if (d.detail.splits.length > 1) out.push('splits')
   if (s.d?.length && s.speed?.length) out.push('charts')
   return out
@@ -282,16 +308,24 @@ async function drawMap(ctx: Ctx, route: LatLon[][], H: number, area: Box): Promi
 
 /** Rows of label, pace bar, pace and heart rate; two columns when there are many. */
 function drawRows(ctx: Ctx, rows: Row[], b: Box, showHr: boolean, head: string) {
+  const slowest = Math.max(...rows.map((r) => (r.pace < Infinity ? r.pace : 0)))
   const cols = b.h / rows.length < 46 ? 2 : 1
   const per = Math.ceil(rows.length / cols), gap = 56
   const w = (b.w - gap * (cols - 1)) / cols
   const h = Math.min(104, (b.h - 44) / per)
-  const size = Math.min(40, h * 0.62)
+  let size = Math.min(40, h * 0.62)
   const hr = showHr && rows.some((r) => r.hr)
   const best = Math.min(...rows.map((r) => r.pace))
-  ctx.font = font(size)
-  const labelW = Math.max(...rows.map((r) => ctx.measureText(r.label).width), 40) + 24
-  const paceW = ctx.measureText('00:00').width + 20, hrW = hr ? ctx.measureText('000').width + 28 : 0
+  const measure = () => {
+    ctx.font = font(size)
+    const labelW = Math.max(...rows.map((r) => ctx.measureText(r.label).width), 40) + 24
+    const paceW = ctx.measureText('00:00').width + 20, hrW = hr ? ctx.measureText('000').width + 28 : 0
+    return { labelW, paceW, hrW, track: w - labelW - paceW - hrW }
+  }
+  let m = measure()
+  const bars = m.track >= 70 // long sessions: no room for bars, a colour mark next to the label instead
+  while (!bars && m.track < 20 && size > 16) { size -= 1; m = measure() }
+  const { labelW, hrW, track } = m
   for (let c = 0; c < cols; c++) {
     const x = b.x + c * (w + gap)
     text(ctx, head, x, b.y + 26, 26, C.text2, 600)
@@ -301,29 +335,38 @@ function drawRows(ctx: Ctx, rows: Row[], b: Box, showHr: boolean, head: string) 
   rows.forEach((r, i) => {
     const x = b.x + Math.floor(i / per) * (w + gap), y = b.y + 44 + (i % per) * h
     const base = y + h / 2 + size * 0.36
-    const track = w - labelW - paceW - hrW
     // fixed scale (10 % slower = bar 30 % shorter), so even reps look even
-    const share = Math.max(0.12, 1 - 3 * (1 - best / r.pace))
-    text(ctx, r.label, x, base, size, C.text2, 600)
-    rounded(ctx, { x: x + labelW, y: y + h * 0.19, w: Math.max(8, track * share), h: h * 0.62 }, 8, r.color)
-    text(ctx, fmtPace(r.pace), x + w - hrW, base, size, C.text, 700, 'right')
+    // …and plain speed when easy running or walking is on the list too
+    const share = slowest > best * 1.3 ? Math.max(0.04, best / r.pace) : Math.max(0.12, 1 - 3 * (1 - best / r.pace))
+    text(ctx, r.label, bars ? x : x + 20, base, size, C.text2, 600)
+    if (bars) rounded(ctx, { x: x + labelW, y: y + h * 0.19, w: Math.max(8, track * share), h: h * 0.62 }, 8, r.color)
+    else rounded(ctx, { x, y: y + h * 0.15, w: 8, h: h * 0.7 }, 4, r.color)
+    text(ctx, r.pace < 1200 ? fmtPace(r.pace) : '–', x + w - hrW, base, size, C.text, 700, 'right')
     if (hr && r.hr) text(ctx, num(r.hr), x + w, base, size, C.hr, 600, 'right')
   })
 }
 
 function drawReps(ctx: Ctx, d: ShareData, o: ShareOptions, area: Box) {
   const y = header(ctx, d, area.y)
-  const reps = repsOf(d.analysis)
-  const dist = reps.reduce((s, r) => s + r.distance_m, 0), secs = reps.reduce((s, r) => s + r.duration_s, 0)
-  const withHr = reps.filter((r) => r.avg_hr)
+  const segs = segmentsOf(d.analysis), reps = segs.filter((r) => r.kind === 'rep')
+  const dist = reps.reduce((s, r) => s + r.m, 0), secs = reps.reduce((s, r) => s + r.s, 0)
+  const withHr = reps.filter((r) => r.hr)
   valueUnit(ctx, repsHeading(reps), '', M - 4, y + 130, 130, W - 2 * M, C.accent)
-  const items: Stat[] = [[t('Avg pace'), fmtPace(secs / (dist / 1000)), '/km'], [t('Fastest'), fmtPace(Math.min(...reps.map((r) => r.pace!))), '/km']]
-  if (o.hr && withHr.length) items.push([t('Avg HR'), num(withHr.reduce((s, r) => s + r.avg_hr!, 0) / withHr.length), t('bpm')])
+  const items: Stat[] = [[t('Avg pace'), fmtPace(secs / (dist / 1000)), '/km'], [t('Fastest'), fmtPace(Math.min(...reps.map((r) => r.pace))), '/km']]
+  if (o.hr && withHr.length) items.push([t('Avg HR'), num(withHr.reduce((s, r) => s + r.hr!, 0) / withHr.length), t('bpm')])
   else items.push([t('Fast distance'), num(dist / 1000, 1), 'km'])
   statGrid(ctx, items, M, y + 170, W - 2 * M, 3, 64)
   const top = y + 340
-  drawRows(ctx, reps.map((r, i) => ({ label: `${i + 1}`, pace: r.pace!, hr: r.avg_hr, color: r.zone ? ZONE[zoneLevel(r.zone)] : C.accent })),
-    { x: M, y: top, w: W - 2 * M, h: area.y + area.h - top }, o.hr, '#')
+  const size = repSize(reps)
+  const label = (r: Segment) => {
+    if (r.kind === 'rest') return `${t('Rest')} ${fmtSecs(Math.max(5, Math.round(r.s / 5) * 5))}`
+    if (r.kind === 'rep') return `${reps.indexOf(r) + 1} · ${size ?? repSize([r]) ?? (r.m >= 1000 ? `${num(r.m / 1000, 2)} km` : fmtSecs(Math.round(r.s)))}`
+    const name = r.type === 'WARMUP' ? t('Warm-up') : r.type === 'COOLDOWN' ? t('Cool-down') : t('Easy')
+    return `${name} ${r.m >= 950 ? `${num(r.m / 1000, 1)} km` : fmtMetres(Math.round(r.m / 10) * 10)}`
+  }
+  drawRows(ctx, segs.filter((r) => o.rests || r.kind !== 'rest').map((r) => ({
+    label: label(r), pace: r.pace, hr: r.hr, color: r.kind === 'rest' ? '#3A414D' : r.zone ? ZONE[zoneLevel(r.zone)] : r.kind === 'rep' ? C.accent : ZONE[2],
+  })), { x: M, y: top, w: W - 2 * M, h: area.y + area.h - top }, o.hr, t('Part'))
 }
 
 function drawSplits(ctx: Ctx, d: ShareData, o: ShareOptions, area: Box) {

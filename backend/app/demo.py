@@ -209,14 +209,14 @@ def _wellness(s: Session, today: dt.date, rng: random.Random) -> None:
 
 
 def _leaf_steps(steps: list[dict]):
-    """(step, index) with repeats expanded; index is the pre-order numbering of analysis.step_index_map
+    """(step, index) with repeats expanded; index is the numbering of analysis.step_index_map
     (all repetitions of a step share it, as on a Garmin watch)."""
     index: dict[int, int] = {}
 
     def number(items: list[dict]) -> None:
         for st in items:
-            index[id(st)] = len(index)
             number((st.get("steps") or []) if st.get("kind") == "repeat" else [])
+            index[id(st)] = len(index)
 
     def expand(items: list[dict]):
         for st in items:

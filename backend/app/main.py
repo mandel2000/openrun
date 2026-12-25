@@ -622,11 +622,14 @@ def activity_analysis(aid: int, refresh: bool = False, s: Session = DB):
     act = s.get(Activity, aid)
     if not act:
         raise HTTPException(404)
-    if act.data.get("analysis") and not refresh:
-        return act.data["analysis"]
+    old = act.data.get("analysis")
+    if old and not refresh and not S.analysis_outdated(act):
+        return old
     try:
         res = S.analyze_activity(s, act)
     except Exception as e:  # noqa: BLE001
+        if old and not refresh:  # Garmin not reachable: better the stored one than nothing
+            return old
         raise HTTPException(502, _("Could not read the Garmin laps: {e}", e=e)) from e
     if res is None:
         raise HTTPException(400, _("Lap analysis is only available for Garmin activities"))

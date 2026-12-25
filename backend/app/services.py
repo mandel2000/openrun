@@ -1185,11 +1185,17 @@ def analyze_activity(s: Session, act: Activity, laps_raw: list[dict] | None = No
     return res
 
 
+def analysis_outdated(act: Activity) -> bool:
+    """Stored by an older version that mapped the laps to the wrong steps."""
+    a = act.data.get("analysis")
+    return bool(a) and act.external_id.startswith("garmin:") and a.get("v") != AN.VERSION
+
+
 def analyze_recent(s: Session, days: int = 14) -> int:
     cutoff = (dt.date.today() - dt.timedelta(days=days)).isoformat()
     n = 0
     for act in s.exec(select(Activity).where(Activity.sport == "running", Activity.date >= cutoff)).all():
-        if "analysis" in act.data or not act.external_id.startswith("garmin:"):
+        if not act.external_id.startswith("garmin:") or ("analysis" in act.data and not analysis_outdated(act)):
             continue
         try:
             analyze_activity(s, act)

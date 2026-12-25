@@ -203,7 +203,7 @@ export const fmtTime = (s?: number | null) => {
 export const fmtKm = (m?: number | null) => (m ? `${+(m / 1000).toFixed(m % 1000 ? 1 : 0)} km` : '')
 
 export type LapRow = {
-  i: number; type: string; step: number | null; distance_m: number; duration_s: number; pace: number | null
+  i: number; type: string; step: number | null; distance_m: number; duration_s: number; elapsed_s?: number; pace: number | null
   avg_hr: number | null; max_hr: number | null; compliance: number | null; zone: string | null; kind: string | null
   target: [number, number] | null; status: 'ok' | 'fast' | 'slow' | null; dev_pct: number | null
 }
