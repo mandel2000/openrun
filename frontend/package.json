@@ -11,6 +11,8 @@
     "i18n:check": "node scripts/check-i18n.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^6.0.0",
+    "@fontsource-variable/inter-tight": "^6.0.0",
     "leaflet": "^1.9.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

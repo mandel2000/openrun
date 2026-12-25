@@ -4,6 +4,13 @@ All notable changes to OpenRun are documented here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+- Offline copy: Today, Plan, Activities and Races open without a connection with the last data seen on that device. Changes still need a connection, and the copy is deleted when signing in or out.
+
+### Performance
+- The first download is less than half (263 → 116 KB compressed): pages and charts load when needed, and built files are cached for good.
+- Pages show the last data at once and refresh it in the background. The font is served by OpenRun instead of Google Fonts.
+
 ### Changed
 - **Activities** is now its own section (it was the last tab of Progress), with 3 or 12 months of history and totals for distance, time and elevation gain. Each row shows distance, time, pace, climb and heart rate.
 - Every activity opens with a summary: distance, time, average pace, elevation gain and loss, average/max HR and cadence. The elevation profile comes right after the map.

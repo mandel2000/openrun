@@ -97,7 +97,15 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
     init.body = JSON.stringify(body)
     init.headers = { 'Accept-Language': getLang(), 'Content-Type': 'application/json' }
   }
-  const r = await fetch(url, init)
+  let r: Response
+  try {
+    r = await fetch(url, init)
+  } catch {
+    window.dispatchEvent(new CustomEvent('openrun:offline', { detail: true }))
+    throw new Error(t('No connection. Try again when you are online.'))
+  }
+  // the service worker marks the answers it takes from the offline copy
+  window.dispatchEvent(new CustomEvent('openrun:offline', { detail: r.headers.has('X-OpenRun-Offline') }))
   if (r.status === 401 && !url.startsWith('/api/auth')) window.dispatchEvent(new Event('openrun:auth'))
   if (!r.ok) {
     let msg = r.statusText
@@ -111,11 +119,35 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   return r.json() as Promise<T>
 }
 
+// Last answer of each GET in this session: pages show it at once and refresh it in the background.
+const seen = new Map<string, unknown>()
+const flying = new Map<string, Promise<unknown>>()
+
+/** Forget everything (another account signs in, or the session ended). */
+export const clearCache = () => { seen.clear(); flying.clear() }
+window.addEventListener('openrun:auth', clearCache)
+
+function get<T>(u: string): Promise<T> {
+  const same = flying.get(u) // two components asking for the same thing at once share one request
+  if (same) return same as Promise<T>
+  const p: Promise<T> = req<T>('GET', u)
+    .then((d) => { if (flying.get(u) === p) seen.set(u, d); return d })
+    .finally(() => { if (flying.get(u) === p) flying.delete(u) })
+  flying.set(u, p)
+  return p
+}
+
+/** Changes: a GET that left before this must not be shared with (or saved for) one made after it. */
+async function send<T>(method: string, u: string, b?: unknown): Promise<T> {
+  flying.clear()
+  try { return await req<T>(method, u, b) } finally { flying.clear() }
+}
+
 export const api = {
-  get: <T,>(u: string) => req<T>('GET', u),
-  post: <T,>(u: string, b?: unknown) => req<T>('POST', u, b ?? {}),
-  put: <T,>(u: string, b?: unknown) => req<T>('PUT', u, b),
-  del: <T,>(u: string) => req<T>('DELETE', u),
+  get,
+  post: <T,>(u: string, b?: unknown) => send<T>('POST', u, b ?? {}),
+  put: <T,>(u: string, b?: unknown) => send<T>('PUT', u, b),
+  del: <T,>(u: string) => send<T>('DELETE', u),
 }
 
 /** How much a plan (or a swapped session) asks for. Paces are the same in the three modes. */
@@ -173,15 +205,18 @@ export const garminActivityUrl = (externalId?: string | null) =>
   externalId?.startsWith('garmin:') ? `https://connect.garmin.com/modern/activity/${externalId.slice(7)}` : null
 
 export function useApi<T>(url: string | null) {
-  const [data, setData] = useState<T | null>(null)
-  const [loading, setLoading] = useState(!!url)
+  const [got, setGot] = useState<{ url: string | null; data: T | null }>({ url: null, data: null })
+  const saved = url ? (seen.get(url) as T | undefined) : undefined
+  const data = got.url === url ? got.data : saved ?? got.data // another url: its last answer, else what was shown
+  const setData = useCallback((d: T | null) => setGot({ url, data: d }), [url])
+  const [loading, setLoading] = useState(!!url && !seen.has(url))
   const [error, setError] = useState<string | null>(null)
   const [nonce, setNonce] = useState(0)
   useEffect(() => {
     if (!url) return
     let live = true
     api.get<T>(url)
-      .then((d) => { if (live) { setData(d); setError(null) } })
+      .then((d) => { if (live) { setGot({ url, data: d }); setError(null) } })
       .catch((e) => { if (live) setError(e.message) })
       .finally(() => { if (live) setLoading(false) })
     return () => { live = false }

@@ -1,18 +1,25 @@
-import { useCallback, useEffect, useState } from 'react'
-import { api, type Plan } from './api'
-import CoachPage from './pages/CoachPage'
-import ActivitiesPage from './pages/ActivitiesPage'
-import PlanPage from './pages/PlanPage'
-import ProgressPage from './pages/ProgressPage'
-import RacesPage from './pages/RacesPage'
-import SettingsPage from './pages/SettingsPage'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { api, clearCache, type Plan } from './api'
 import TodayPage from './pages/TodayPage'
-import Onboarding, { type OnbState } from './components/Onboarding'
+import type { OnbState } from './components/Onboarding'
 import PrivacySheet from './components/Privacy'
 import Tour from './components/Tour'
 import { REPO_URL } from './project'
-import { Banner, Icon, type IconName } from './ui'
+import { Banner, Icon, Skeleton, type IconName } from './ui'
 import { getLang, LANGS, setLang, t, type Lang } from './i18n'
+
+// Today loads with the app; the rest arrive right after (see the idle preload in App).
+const pages = {
+  plan: () => import('./pages/PlanPage'), actividades: () => import('./pages/ActivitiesPage'), carreras: () => import('./pages/RacesPage'),
+  progreso: () => import('./pages/ProgressPage'), coach: () => import('./pages/CoachPage'), ajustes: () => import('./pages/SettingsPage'),
+}
+const Onboarding = lazy(() => import('./components/Onboarding'))
+const PlanPage = lazy(pages.plan)
+const ActivitiesPage = lazy(pages.actividades)
+const RacesPage = lazy(pages.carreras)
+const ProgressPage = lazy(pages.progreso)
+const CoachPage = lazy(pages.coach)
+const SettingsPage = lazy(pages.ajustes)
 
 export type Tab = 'hoy' | 'plan' | 'actividades' | 'carreras' | 'progreso' | 'coach' | 'ajustes'
 const TABS: [Tab, string, IconName][] = [
@@ -181,6 +188,7 @@ export default function App() {
   const [tab, setTab] = useState<Tab>(readHash)
   const [plan, setPlan] = useState<Plan | null | undefined>(undefined)
   const [err, setErr] = useState<string | null>(null)
+  const [offline, setOffline] = useState(false)
   const [gst, setGst] = useState<GStatus | null>(null)
   const [tick, setTick] = useState(0) // bumps after sync so pages refetch
   const [needPin, setNeedPin] = useState(() => !!inviteFromHash() || !!resetFromHash())
@@ -241,10 +249,23 @@ export default function App() {
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
   }, [])
+  useEffect(() => {
+    const on = (e: Event) => setOffline((e as CustomEvent<boolean>).detail)
+    const back = () => { reload(); loadStatus(); setTick((x) => x + 1) }
+    window.addEventListener('openrun:offline', on)
+    window.addEventListener('online', back)
+    return () => { window.removeEventListener('openrun:offline', on); window.removeEventListener('online', back) }
+  }, [reload, loadStatus])
+  // once Today is on screen, fetch the other pages so changing tab is instant (and works offline)
+  useEffect(() => {
+    if (!me) return
+    const id = window.setTimeout(() => { for (const load of Object.values(pages)) load().catch(() => {}) }, 1500)
+    return () => window.clearTimeout(id)
+  }, [me])
   const go = (t: string) => { window.location.hash = t }
   const synced = () => { reload(); loadStatus(); setTick((x) => x + 1) }
 
-  if (needPin) return <AuthScreen onOk={() => { setNeedPin(false); loadMe(); synced() }} />
+  if (needPin) return <AuthScreen onOk={() => { clearCache(); setPlan(undefined); setNeedPin(false); loadMe(); synced() }} />
   return (
     <div className="shell">
       <nav className="sidebar" aria-label={t('Main')}>
@@ -269,7 +290,9 @@ export default function App() {
         </header>
         <main className="main" key={tick}>
           {me?.is_demo && <Banner tone="info">{t('Demo account with sample data. Garmin, the AI coach and account changes are off; anything you change is reset every day.')}</Banner>}
-          {err && !needPin && <Banner tone="bad">{t('Cannot reach the OpenRun server: {err}', { err })}</Banner>}
+          {offline && <Banner tone="info">{t('You are offline: this is the last saved copy. Changes need a connection.')}</Banner>}
+          {err && !offline && <Banner tone="bad">{t('Cannot reach the OpenRun server: {err}', { err })}</Banner>}
+          <Suspense fallback={<div className="stack"><Skeleton h={120} /><Skeleton h={220} /></div>}>
           {tab === 'hoy' && (onb?.needed && plan === null
             ? <Onboarding name={me?.name || ''} onFinish={() => { setOnb({ ...onb, needed: false, done: true }); reload() }} />
             : <TodayPage plan={plan} reload={reload} go={go} />)}
@@ -279,6 +302,7 @@ export default function App() {
           {tab === 'progreso' && <ProgressPage />}
           {tab === 'coach' && <CoachPage onChange={reload} />}
           {tab === 'ajustes' && <SettingsPage onChange={synced} me={me} onMe={loadMe} />}
+          </Suspense>
         </main>
       </div>
       {tour && <Tour onClose={closeTour} />}
