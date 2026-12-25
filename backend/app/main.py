@@ -688,7 +688,8 @@ class RaceIn(BaseModel):
 def race_result(body: RaceIn, s: Session = DB):
     if body.distance not in RACE_DISTANCES_M:
         raise HTTPException(400, _("invalid distance"))
-    v = vdot_from_race(RACE_DISTANCES_M[body.distance], parse_time(body.time))
+    dist = RACE_DISTANCES_M[body.distance]
+    v = vdot_from_race(dist, _val(lambda: parse_time(body.time, dist)))
     if body.recalibrate:
         return S.recalibrate_paces(s, v, f"race {body.distance} {body.time}")
     return S.set_race_result(s, body.distance, body.time)
@@ -696,7 +697,10 @@ def race_result(body: RaceIn, s: Session = DB):
 
 @app.get("/api/vdot")
 def calc_vdot(distance: str, time: str):
-    v = vdot_from_race(RACE_DISTANCES_M[distance], parse_time(time))
+    if distance not in RACE_DISTANCES_M:
+        raise HTTPException(400, _("invalid distance"))
+    dist = RACE_DISTANCES_M[distance]
+    v = vdot_from_race(dist, _val(lambda: parse_time(time, dist)))
     return {"vdot": round(v, 1), "paces": training_paces(v).as_dict(), "predictions": race_predictions(v)}
 
 
@@ -1168,13 +1172,21 @@ class RaceEntryIn(BaseModel):
     notes: str | None = None
 
 
-def _race_fields(body: RaceEntryIn) -> dict:
+def _race_fields(body: RaceEntryIn, distance_m: float | None = None) -> dict:
     d = body.model_dump(exclude_none=True)
+    dist = d.get("distance_m") or distance_m
     if "goal_time" in d:
-        d["goal_time_s"] = parse_time(d.pop("goal_time"))
+        d["goal_time_s"] = _val(lambda: parse_time(d.pop("goal_time"), dist))
     if "result_time" in d:
-        d["result_time_s"] = parse_time(d.pop("result_time"))
+        d["result_time_s"] = _val(lambda: parse_time(d.pop("result_time"), dist))
     return d
+
+
+def _race_distance(s: Session, rid: int) -> float | None:
+    from .db import Race
+
+    r = s.get(Race, rid)
+    return r.distance_m if r else None
 
 
 @app.get("/api/races")
@@ -1195,8 +1207,9 @@ def race_add(body: RaceEntryIn, s: Session = DB):
 
 @app.put("/api/races/{rid}")
 def race_update(rid: int, body: RaceEntryIn, s: Session = DB):
+    fields = _race_fields(body, _race_distance(s, rid))
     try:
-        return S.update_race(s, rid, **_race_fields(body))
+        return S.update_race(s, rid, **fields)
     except ValueError as e:
         raise HTTPException(404, str(e)) from e
 
@@ -1229,7 +1242,7 @@ def race_strategy(rid: int, mode: str | None = None, s: Session = DB):
 def race_strategy_save(rid: int, body: StrategyIn, s: Session = DB):
     if body.start_time and not re.match(r"^\d{1,2}:\d{2}$", body.start_time):
         raise HTTPException(400, _("Start time: HH:MM format"))
-    return _val(lambda: S.save_race_strategy(s, rid, body.mode, parse_time(body.target) if body.target else None,
+    return _val(lambda: S.save_race_strategy(s, rid, body.mode, parse_time(body.target, _race_distance(s, rid)) if body.target else None,
                                              body.start_time.zfill(5) if body.start_time else None))
 
 
