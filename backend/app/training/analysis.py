@@ -45,6 +45,45 @@ def step_index_map(steps: list[dict]) -> dict[int, dict]:
     return out
 
 
+def align_laps(raw: list[dict], steps: list[dict]) -> list[dict]:
+    """Give each lap its planned step when the source doesn't say it, comparing them in order.
+
+    A step may span several laps (automatic laps). If the run doesn't follow the plan, no lap gets a step."""
+    todo: list[tuple[int, dict]] = []
+    counter = [0]
+
+    def walk(items: list[dict]) -> list[tuple[int, dict]]:
+        out: list[tuple[int, dict]] = []
+        for st in items:
+            if st.get("kind") == "repeat":
+                out += walk(st.get("steps") or []) * int(st.get("repeat") or 1)
+            else:
+                out.append((counter[0], st))
+            counter[0] += 1
+        return out
+
+    todo = walk(steps)
+    size = {"distance": "distance", "time": "duration"}
+    got: list[int] = []
+    for idx, st in todo:
+        key, want = size.get(st.get("duration_type") or "open"), st.get("duration_value")
+        if len(got) == len(raw):
+            break  # stopped before the end
+        if not key or not want:
+            got.append(idx)
+            continue
+        done = 0.0
+        while len(got) < len(raw) and done < want * 0.97:
+            done += raw[len(got)].get(key) or 0
+            got.append(idx)
+        if done > want * 1.1 + 5:
+            got = []
+            break
+    if not got and len(todo) >= 3 and len(raw) in (len(todo), len(todo) + 1):  # laps cut short or long by hand
+        got = [i for i, _st in todo]
+    return [{**lp, "wktStepIndex": got[i] if i < len(got) else None} for i, lp in enumerate(raw)]
+
+
 def normalize_laps(raw: list[dict]) -> list[dict]:
     laps = []
     for lp in raw:

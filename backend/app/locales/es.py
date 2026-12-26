@@ -499,4 +499,10 @@ ES = {
     'Last updated: {date}': 'Última actualización: {date}',
     'Please accept the exchange of data with Garmin': 'Acepta el intercambio de datos con Garmin',
     'Before using the coach, accept sending it your data: open the Coach tab.': 'Antes de usar el coach, acepta enviarle tus datos: abre la pestaña Coach.',
+    'The Garmin connection is temporarily unavailable. Try again in a few minutes.': 'La conexión con Garmin no está disponible ahora. Prueba dentro de unos minutos.',
+    'That Garmin account is already connected to another OpenRun account.': 'Esa cuenta de Garmin ya está conectada a otra cuenta de OpenRun.',
+    'The authorization has expired. Start again from Connect with Garmin.': 'La autorización ha caducado. Empieza de nuevo desde Conectar con Garmin.',
+    'Garmin no longer authorizes OpenRun. Connect again to keep your data and workouts up to date.': 'Garmin ya no autoriza a OpenRun. Vuelve a conectar para tener al día tus datos y entrenos.',
+    'Garmin did not send the laps of this activity.': 'Garmin no ha enviado las vueltas de esta actividad.',
+    "Use Connect with Garmin: this server doesn't ask for your Garmin password.": 'Usa Conectar con Garmin: este servidor no pide tu contraseña de Garmin.',
 }

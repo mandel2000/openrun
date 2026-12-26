@@ -16,12 +16,14 @@ const { outputText } = ts.transpileModule(card.getText(file), {
   compilerOptions: { jsx: ts.JsxEmit.React, module: ts.ModuleKind.CommonJS },
 })
 
-function harness(api) {
+function harness(api, search = '') {
   const states = []
   const effects = []
+  const cleaned = []
   let index = 0
   const context = vm.createContext({
-    React, api, t: (text) => text, exports: {},
+    React, api, t: (text) => text, exports: {}, URLSearchParams,
+    window: { location: { search, pathname: '/', hash: '#ajustes/datos' }, history: { replaceState(_s, _t, url) { cleaned.push(url) } } },
     useState(initial) {
       const slot = index++
       if (!(slot in states)) states[slot] = initial
@@ -53,7 +55,7 @@ function harness(api) {
   return {
     async mount() { render(); effects.splice(0).forEach((effect) => effect()); await setImmediate() },
     html: () => renderToStaticMarkup(render()),
-    find,
+    find, cleaned,
   }
 }
 
@@ -104,3 +106,29 @@ for (const failure of ['profile loading failed', 'Could not save the Garmin sess
     assert.ok(card.html().includes(failure))
   })
 }
+
+test('coming back from Garmin finishes the connection once and cleans the address', async () => {
+  const sent = []
+  const card = harness({
+    get: async () => ({ connected: false, state: 'disconnected', connector: true, official: true }),
+    post: async (url, body) => { sent.push([url, body]); return { connected: true, state: 'connected', official: true } },
+  }, '?garmin_ticket=abc')
+  await card.mount()
+  await setImmediate()
+  assert.equal(JSON.stringify(sent), JSON.stringify([['/api/garmin/confirm', { ticket: 'abc' }]]))
+  assert.deepEqual(card.cleaned, ['/#ajustes/datos'])
+  assert.match(card.html(), /Garmin connected/)
+  assert.match(card.html(), /Disconnect/)
+})
+
+test('cancelling on Garmin connects nothing', async () => {
+  const card = harness({
+    get: async () => ({ connected: false, state: 'disconnected', connector: true, official: true }),
+    post: async () => assert.fail('nothing to send'),
+  }, '?garmin_error=denied')
+  await card.mount()
+  await setImmediate()
+  assert.match(card.html(), /You did not authorize/)
+  assert.match(card.html(), /Connect with Garmin/)
+  assert.equal(card.find('form'), null)
+})

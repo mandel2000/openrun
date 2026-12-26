@@ -13,7 +13,7 @@ const RouteMap = lazy(() => import('./RouteMap'))
 type Streams = Partial<Record<'t' | 'd' | 'hr' | 'speed' | 'gap' | 'ele' | 'cad' | 'power' | 'stride' | 'gct' | 'vo', (number | null)[]>>
 type Split = { km: number; distance_m: number; time_s: number; pace_s: number | null; hr: number | null; cad: number | null; gain_m: number }
 export type Detail = {
-  activity: { id: number; source?: string; external_id?: string; name?: string; date?: string; start_time?: string; distance_m?: number; duration_s?: number; avg_hr?: number; max_hr?: number; elevation_gain?: number; avg_cadence?: number; feedback?: { rpe?: number | null } }
+  activity: { id: number; source?: string; external_id?: string; device?: string; name?: string; date?: string; start_time?: string; distance_m?: number; duration_s?: number; avg_hr?: number; max_hr?: number; elevation_gain?: number; avg_cadence?: number; feedback?: { rpe?: number | null } }
   has_streams: boolean; streams: Streams; coords: [number, number][]; splits: Split[]
   dynamics: { cadence: number | null; stride_cm: number | null; gct_ms: number | null; vertical_osc_cm: number | null; power_w: number | null }
 }
@@ -54,7 +54,7 @@ function Summary({ d }: { d: Detail }) {
   ]
   return (
     <div>
-      {isGarmin(a) && <div style={{ marginBottom: 6 }}><GarminTag /></div>}
+      {isGarmin(a) && <div style={{ marginBottom: 6 }}><GarminTag device={a.device} /></div>}
       <div className="mini-stats mini-stats-3">
         {cells.map(([k, v]) => <div key={k}><span className="micro">{k}</span><b>{v}</b></div>)}
       </div>

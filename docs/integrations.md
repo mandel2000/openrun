@@ -9,6 +9,8 @@ Garmin's official API is only for approved companies, so OpenRun uses [python-ga
 - **Connect**: *Settings › Data › Garmin Connect*, email and password (the password is not stored, only the session tokens). Each user connects their own account; tokens live in the data folder.
 - It is an unofficial API: Garmin can change it without notice. Logging in from a datacenter IP can trigger extra verification; logging in at home and copying the tokens to the server avoids it ([self-hosting.md](self-hosting.md#moving-from-your-computer-to-a-server)).
 
+- A server whose operator has access to Garmin's official API can use a [connector](connectors.md) instead. New data then arrives by itself, no password is typed in OpenRun, and OpenRun receives less: activities, HRV, sleep, resting HR, stress and VO₂max, but no Body Battery, Training Readiness, LTHR, race predictions, personal records or older history (import the files for that).
+
 ### Saved sessions and reconnect recovery
 
 Only session tokens are persisted, never your Garmin password. Healthy saved sessions restore
