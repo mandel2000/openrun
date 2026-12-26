@@ -55,6 +55,8 @@ function SyncChip({ st, onSynced }: { st: GStatus | null; onSynced: () => void }
       : st.state === 'reconnect_required' ? t('Reconnect Garmin') : t('Connect Garmin')
     return <a className="chip chip-warn" href="#ajustes/datos" title={st.error ?? label} aria-label={label}><Icon name="watch" size={14} /><span className="topbar-label">{label}</span><span className="topbar-short">Garmin</span></a>
   }
+  if (st.official) // new data arrives by itself
+    return <a className="btn btn-sm btn-ghost" href="#ajustes/datos" title={t('Last data from Garmin')} aria-label={t('Last data from Garmin')}><Icon name="watch" size={16} /><span className="small">{st.last_sync ? ago(st.last_sync) : 'Garmin'}</span></a>
   return (
     <button className="btn btn-sm btn-ghost" disabled={busy} title={err ?? t('Sync with Garmin')} aria-label={t('Sync with Garmin')}
       onClick={async () => {

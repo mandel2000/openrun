@@ -161,7 +161,7 @@ function header(ctx: Ctx, d: ShareData, y: number): number {
   const a = d.detail.activity
   // Garmin's brand rules: shared images name the source of the data next to the title
   const garmin = a.source === 'garmin' || a.external_id?.startsWith('garmin:')
-  if (a.date) text(ctx, fmtDate(a.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + (garmin ? ' · Garmin' : ''), M, y + 30, 32, C.text2, 600)
+  if (a.date) text(ctx, fmtDate(a.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + (garmin ? ` · Garmin${a.device ? ` ${a.device}` : ''}` : ''), M, y + 30, 32, C.text2, 600)
   ctx.font = font(56)
   const lines = wrap(ctx, d.title, W - 2 * M, 2)
   lines.forEach((l, i) => text(ctx, l, M, y + 104 + i * 66, 56, C.text))
