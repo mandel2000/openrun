@@ -8,6 +8,7 @@ import { Banner, Empty, Icon, Skeleton } from '../ui'
 import ReadinessCard from '../components/ReadinessCard'
 import { EffortCard } from '../components/Effort'
 import PainCard from '../components/Pain'
+import NewsCard from '../components/News'
 import NextPlanCard from '../components/NextPlan'
 import { ReplanCard } from '../components/Replan'
 import { t } from '../i18n'
@@ -212,6 +213,8 @@ export default function TodayPage({ plan, reload, go, chat }: { plan: Plan | nul
       </div>
 
       {nextRace && nextRace.days_to_go <= 21 && (nextRace.distance_m ?? 0) >= 3000 && <RaceSoonCard r={nextRace} />}
+
+      <NewsCard hasPlan={!!plan} go={go} />
 
       {plan && <NextPlanCard onCreated={reload} />}
 

@@ -1490,12 +1490,25 @@ DEFAULT_SETTINGS = {
     "notify_analysis": True,  # push: post-run analysis when a run syncs
     "notify_weekly": True,   # push: Monday weekly review
     "tour_seen": False,      # the app tour (frontend) was shown
+    "news_seen": "",         # id of the last notice the user closed (see NEWS)
     "ai_consent": False,     # agreed to send data to the server's AI provider
 }
 
 
 def get_settings(s: Session) -> dict:
     return {**DEFAULT_SETTINGS, **meta_get(s, "settings")}
+
+
+# Notice about an improvement, shown once in Today to whoever already had an account. The text is in the frontend (News.tsx).
+NEWS = {"id": "plans-2026-12", "before": "2026-12-29"}
+
+
+def news(s: Session) -> dict:
+    from .db import User
+    from .tenancy import current_user_id
+    u = s.get(User, current_user_id())
+    show = u and not u.is_demo and u.created_at < NEWS["before"] and get_settings(s)["news_seen"] != NEWS["id"]
+    return {"id": NEWS["id"] if show else None}
 
 
 def update_settings(s: Session, **kw) -> dict:
