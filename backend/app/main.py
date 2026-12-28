@@ -629,12 +629,18 @@ class SettingsIn(BaseModel):
     notify_analysis: bool | None = None
     notify_weekly: bool | None = None
     tour_seen: bool | None = None
+    news_seen: str | None = Field(None, max_length=40)
     ai_consent: bool | None = None
 
 
 @app.get("/api/settings")
 def settings_get(s: Session = DB):
     return S.get_settings(s)
+
+
+@app.get("/api/news")
+def news_get(s: Session = DB):
+    return S.news(s)
 
 
 @app.put("/api/settings")

@@ -995,4 +995,9 @@ export const es: Record<string, string> = {
   'Every other phone, tablet and computer will have to sign in again. Continue?': 'Los demás móviles, tabletas y ordenadores tendrán que volver a iniciar sesión. ¿Continuar?',
   'Signed out on your other devices.': 'Sesión cerrada en tus otros dispositivos.',
   'Sign out on my other devices': 'Cerrar sesión en mis otros dispositivos',
+  'New': 'Novedad',
+  'Better training plans': 'Planes de entrenamiento mejorados',
+  'We reworked how plans are made, based on published research: long runs that suit your race, better spread kilometres and a safer race week.': 'Hemos rehecho la forma de crear los planes a partir de estudios publicados: tiradas largas adecuadas a tu carrera, kilómetros mejor repartidos y una semana de carrera más segura.',
+  'Your current plan stays as it is. If you want the improvements, create a new one: it replaces the sessions you have left, and your runs are kept.': 'Tu plan actual no cambia. Si quieres aprovechar las mejoras, crea uno nuevo: sustituye las sesiones que te quedan y conserva tus carreras.',
+  'Go to my plan': 'Ir a mi plan',
 }
