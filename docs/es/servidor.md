@@ -37,6 +37,7 @@ El contenedor corre sin root (uid 1000), con `TZ=Europe/Madrid` y healthcheck en
 | `OPENRUN_OPERATOR`, `OPENRUN_CONTACT`, `OPENRUN_HOSTING` | Recomendadas | Responsable de los datos, contacto y empresa de alojamiento (con país). Aparecen en las páginas públicas `/privacy` y `/terms` |
 | `ANTHROPIC_API_KEY` / `OPENRUN_PROVIDER` / `GEMINI_API_KEY` / `NVIDIA_API_KEY` / `OPENRUN_MODEL` | No | Coach IA dentro de la app (`OPENRUN_PROVIDER=nvidia` para el plan gratuito de NVIDIA) |
 | `OPENRUN_MODEL_FALLBACKS` / `OPENRUN_REASONING_EFFORT` | No | Modelos de respaldo (separados por comas) y nivel de razonamiento; con NVIDIA por defecto `openai/gpt-oss-20b` y `low` (primera palabra en ~5 s en vez de 15–70 s) |
+| `OPENRUN_CHAT` | No | `0` desactiva y oculta el chat del coach para todos. Los comentarios diarios y semanales con IA siguen activos y los mensajes guardados se conservan |
 | `OPENRUN_AI_DAILY_LIMIT` | No | Peticiones diarias al coach IA por usuario (por defecto 40; los administradores sin límite). Se cambia por usuario en *Ajustes › Usuarios* |
 | `OPENRUN_BACKUP_B2_KEY_ID`, `OPENRUN_BACKUP_B2_KEY`, `OPENRUN_BACKUP_B2_BUCKET`, `OPENRUN_BACKUP_PASSPHRASE` | No | Copias cifradas en Backblaze B2 (ver [Copias fuera del servidor](#copias-fuera-del-servidor-backblaze-b2)) |
 | `OPENRUN_DATABASE_URL` | No | Base de datos externa (p. ej. `postgresql+psycopg://…`); por defecto SQLite en `/data` |

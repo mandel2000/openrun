@@ -286,6 +286,11 @@ def provider() -> str:
     return os.getenv("OPENRUN_PROVIDER", "anthropic").lower()
 
 
+def chat_enabled() -> bool:
+    """OPENRUN_CHAT=0 turns off the chat for everyone; the daily and weekly comments and the saved messages stay."""
+    return os.getenv("OPENRUN_CHAT", "1").strip().lower() not in ("0", "false", "no", "off")
+
+
 def provider_info() -> dict:
     p = provider()
     if p == "anthropic":

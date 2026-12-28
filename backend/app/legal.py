@@ -44,11 +44,14 @@ def _contact_line() -> str:
 
 def privacy() -> tuple[str, list[tuple[str, list[str]]]]:
     from . import offsite
+    from .ai import coach
 
     ai = ai_name()
     services = [_("Hosting: {name}, where the application and its database run.", name=os.getenv("OPENRUN_HOSTING") or _("the server chosen by the operator"))]
-    if ai:
+    if ai and coach.chat_enabled():
         services.append(_("AI: {name}. Only if you accept it in the app, it receives your messages to the coach and the training and health data needed to answer, and to write your daily and weekly comments. You can withdraw it in Settings › AI coach.", name=ai))
+    elif ai:
+        services.append(_("AI: {name}. Only if you accept it in the app, it receives the training and health data needed to write your daily and weekly comments. You can withdraw it in Settings › AI coach.", name=ai))
     else:
         services.append(_("AI: no outside AI company receives data from this server."))
     services += [

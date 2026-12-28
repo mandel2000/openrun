@@ -12,6 +12,7 @@ All notable changes to OpenRun are documented here. The format follows [Keep a C
 - Public privacy policy and terms of use at `/privacy` and `/terms`, in English and Spanish, listing the services this server really uses.
 - Explicit consent before connecting Garmin and before any data goes to an outside AI provider; it can be withdrawn in *Settings › AI coach*.
 - Connector API: a server with access to Garmin's official API can connect its users on Garmin's own page, without typing their password in OpenRun, through a separate service ([docs/connectors.md](docs/connectors.md)). Off unless configured.
+- `OPENRUN_CHAT=0` turns off and hides the coach chat for everyone. The AI daily and weekly comments stay on, and saved messages are kept.
 - The watch model is shown next to activities when it is known.
 - "Garmin" is shown next to the data that comes from Garmin, in the app and in shared images, as its brand guidelines ask.
 

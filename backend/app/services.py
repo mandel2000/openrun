@@ -1424,6 +1424,11 @@ def ai_consent_missing(s: Session) -> bool:
 
 
 def ai_denied_message(s: Session) -> str:
+    """Why the chat does not answer."""
+    from .ai import coach
+
+    if not coach.chat_enabled():
+        return _("The coach chat is off on this server for now. Your plan and its adjustments keep working.")
     if ai_consent_missing(s):
         return _("Before using the coach, accept sending it your data: open the Coach tab.")
     return ai_limit_message(s)
@@ -1432,8 +1437,11 @@ def ai_denied_message(s: Session) -> str:
 def ai_allowed(s: Session, kind: str = "chat") -> bool:
     """Count one AI request for the current user; False when today's limit is reached (always in the demo)."""
     from . import demo
+    from .ai import coach
     from .tenancy import current_user_id
 
+    if kind == "chat" and not coach.chat_enabled():
+        return False
     if demo.is_demo(current_user_id()) or ai_consent_missing(s):
         return False
     u = ai_usage(s)

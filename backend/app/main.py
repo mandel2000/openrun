@@ -111,7 +111,8 @@ def health(deep: bool = False):
 
 def _me(uid: int | None) -> dict | None:
     u = auth.get_user(uid) if uid else None
-    return {"id": u.id, "username": u.username, "name": u.name, "is_admin": u.is_admin, "lang": u.lang, "units": u.units, "is_demo": bool(u.is_demo)} if u else None
+    return {"id": u.id, "username": u.username, "name": u.name, "is_admin": u.is_admin, "lang": u.lang, "units": u.units, "is_demo": bool(u.is_demo),
+            "chat": coach.chat_enabled()} if u else None
 
 
 class LoginIn(BaseModel):
@@ -1267,7 +1268,7 @@ def coach_info(s: Session = DB):
     mcp = ({"remote": True, "url": public_url, "image": image or "openrun:local", "build": build} if public_url
            else {"remote": False, "command": sys.executable, "args": ["-m", "app.mcp_server"], "cwd": str(backend)})
     return {**coach.provider_info(), "mcp": mcp, "demo": demo.is_demo(tenancy.current_user_id()),
-            "consent_needed": S.ai_consent_missing(s), "sends_to": legal.ai_name()}
+            "chat": coach.chat_enabled(), "consent_needed": S.ai_consent_missing(s), "sends_to": legal.ai_name()}
 
 
 class ToolIn(BaseModel):

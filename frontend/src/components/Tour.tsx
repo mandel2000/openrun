@@ -38,10 +38,11 @@ const SLIDES: Slide[] = [
   { icon: 'smartphone', title: t('On your phone'), body: t('Add OpenRun to your home screen: it opens like an app and can send you the workout every morning.'), extra: 'install' },
 ]
 
-export default function Tour({ onClose }: { onClose: () => void }) {
+export default function Tour({ onClose, chat }: { onClose: () => void; chat: boolean }) {
   const [i, setI] = useState(0)
-  const s = SLIDES[i]
-  const last = i === SLIDES.length - 1
+  const slides = chat ? SLIDES : SLIDES.filter((x) => x.icon !== 'message')
+  const s = slides[i]
+  const last = i === slides.length - 1
   return (
     <Sheet onClose={onClose} labelledBy="tour-title">
       <div className="stack tour" style={{ textAlign: 'center', alignItems: 'center' }}>
@@ -50,7 +51,7 @@ export default function Tour({ onClose }: { onClose: () => void }) {
         <p className="text-2" style={{ margin: 0, maxWidth: 420 }}>{s.body}</p>
         {s.extra === 'install' && <div style={{ textAlign: 'left', width: '100%', maxWidth: 420 }}><InstallGuide /></div>}
         <div className="tour-dots" role="tablist" aria-label={t('Steps')}>
-          {SLIDES.map((x, k) => (
+          {slides.map((x, k) => (
             <button key={x.title} role="tab" aria-selected={k === i} aria-label={x.title} className={k === i ? 'on' : ''} onClick={() => setI(k)} />
           ))}
         </div>

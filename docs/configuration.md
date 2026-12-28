@@ -35,6 +35,7 @@ OpenRun is configured with environment variables. Copy [`.env.example`](../.env.
 | `OPENRUN_EFFORT` | `medium` | Thinking effort for Anthropic models (`low` is faster and cheaper). |
 | `OPENRUN_REASONING_EFFORT` | `low` on NVIDIA | Reasoning effort for OpenAI-compatible models that support it. |
 | `OPENRUN_BASE_URL`, `OPENRUN_API_KEY` | – | Any other OpenAI-compatible endpoint. |
+| `OPENRUN_CHAT` | `1` | `0` turns off the coach chat for everyone and hides it. The AI daily and weekly comments stay on, and saved messages are kept. |
 | `OPENRUN_AI_DAILY_LIMIT` | `40` | AI requests per user per day (chat messages, weekly review, readiness explanations). Admins are unlimited unless a limit is set per user in *Settings › Users*. |
 
 ## Storage and runtime
