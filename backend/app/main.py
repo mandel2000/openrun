@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import os
 import re
@@ -9,6 +10,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -50,22 +52,33 @@ DB = Depends(get_session)
 SECURITY_HEADERS = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin", "X-Frame-Options": "DENY"}
 
 
+def _identify(request: Request) -> tuple[int | None, bool]:
+    """(user, is the demo account doing something it may not). Reads the database: call it from a worker thread."""
+    uid = auth.request_user(request)
+    if uid is None:
+        return None, False
+    if demo.blocked(request.method, request.url.path) and demo.is_demo(uid):
+        return uid, True
+    auth.touch(uid)
+    return uid, False
+
+
 @app.middleware("http")
 async def access_control(request: Request, call_next):
     path = request.url.path
     public = path in ("/api/health", "/api/connector/events") or path.startswith("/api/auth")
-    uid = auth.request_user(request) if path.startswith("/api/") else None
+    # In a thread: waiting here for the database would stop every other request, including those
+    # that have to finish to free a connection.
+    uid, demo_blocked = await run_in_threadpool(_identify, request) if path.startswith("/api/") and path != "/api/health" else (None, False)
     ltok = i18n.set_request_lang(i18n.parse_accept_language(request.headers.get("accept-language")))
     if path.startswith("/api/") and not public and uid is None:
         resp = JSONResponse({"detail": _("Please sign in")}, status_code=401, headers=SECURITY_HEADERS)
         i18n.reset_request_lang(ltok)
         return resp
-    if uid is not None and demo.blocked(request.method, path) and demo.is_demo(uid):
+    if demo_blocked:
         resp = JSONResponse({"detail": _("Not available in the demo")}, status_code=403, headers=SECURITY_HEADERS)
         i18n.reset_request_lang(ltok)
         return resp
-    if uid is not None:
-        auth.touch(uid)
     tok = tenancy.set_user(uid)
     try:
         resp = await call_next(request)
@@ -73,7 +86,7 @@ async def access_control(request: Request, call_next):
         tenancy.reset_user(tok)
         i18n.reset_request_lang(ltok)
     if uid is not None and request.method != "GET" and resp.status_code < 400:
-        intervals.nudge(uid, path)
+        await run_in_threadpool(intervals.nudge, uid, path)
     for k, v in SECURITY_HEADERS.items():
         resp.headers.setdefault(k, v)
     if auth.is_https(request):
@@ -81,12 +94,56 @@ async def access_control(request: Request, call_next):
     return resp
 
 
-@app.get("/api/health")
-def health(deep: bool = False):
+# Reads are short bursts of CPU work. Python runs one at a time, and forty threads fighting for the turn
+# finish half as many per second as a few do, so quick reads queue here. Requests that may wait for an
+# outside service don't queue: one of those would hold back everybody else.
+MAX_READS = 4
+MAX_WAITING = 400  # beyond this an answer would come too late to be useful: say so at once
+MAY_WAIT_OUTSIDE = ("/api/health", "/api/weather", "/api/race-calendar", "/api/activities/", "/api/races/", "/api/garmin",
+                    "/api/intervals", "/api/weekly-review", "/api/readiness", "/api/account/export", "/api/auth/")
+
+
+class Reads:
+    def __init__(self) -> None:
+        self.waiting = 0
+        self.turn = asyncio.Semaphore(MAX_READS)
+
+
+_reads = Reads()
+
+
+@app.middleware("http")
+async def queue_reads(request: Request, call_next):
+    path = request.url.path
+    if request.method != "GET" or not path.startswith("/api/") or (path.startswith(MAY_WAIT_OUTSIDE) and not _plain_readiness(request)):
+        return await call_next(request)
+    q = _reads
+    if q.waiting >= MAX_WAITING:
+        return JSONResponse({"detail": "busy"}, status_code=503, headers={**SECURITY_HEADERS, "Retry-After": "2"})
+    q.waiting += 1
+    try:
+        await q.turn.acquire()
+    finally:
+        q.waiting -= 1
+    try:
+        return await call_next(request)
+    finally:
+        q.turn.release()
+
+
+def _plain_readiness(request: Request) -> bool:
+    return request.url.path == "/api/readiness" and "explain" not in request.query_params  # explain asks the AI
+
+
+@app.api_route("/api/health", methods=["GET", "HEAD"])
+async def health(deep: bool = False):
     """Liveness for Docker/Coolify. deep=1 (uptime monitor) also checks the database and that the
     background scheduler is still ticking; any problem answers 503."""
-    if not deep:
-        return {"ok": True, "version": VERSION}
+    # Answered without a worker thread: a busy server is not a dead one, and must not be taken out of service.
+    return await run_in_threadpool(_deep_health) if deep else {"ok": True, "version": VERSION}
+
+
+def _deep_health():
     from sqlalchemy import text
 
     from .db import engine
@@ -359,6 +416,7 @@ def account_delete(body: DeleteAccountIn):
 
 @app.get("/api/users")
 def users_list():
+    from sqlalchemy import func
     from sqlmodel import Session as _S
     from sqlmodel import select
 
@@ -367,9 +425,7 @@ def users_list():
     _require_admin()
     with _S(engine) as s:
         users = s.exec(select(User).order_by(User.id)).all()
-        counts: dict[int, int] = {}
-        for a in s.exec(select(Activity).execution_options(all_users=True)).all():
-            counts[a.user_id] = counts.get(a.user_id, 0) + 1
+        counts = dict(s.exec(select(Activity.user_id, func.count()).group_by(Activity.user_id).execution_options(all_users=True)).all())
         now = dt.datetime.now().isoformat(timespec="seconds")
         invites = [i.model_dump() for i in s.exec(select(Invite).order_by(Invite.created_at.desc())).all()
                    if not i.used_by and i.expires_at > now and i.reset_user is None]
@@ -1533,7 +1589,7 @@ if DIST.exists():
 
     app.mount("/assets", HashedFiles(directory=DIST / "assets"), name="assets")
 
-    @app.get("/{path:path}")
+    @app.api_route("/{path:path}", methods=["GET", "HEAD"])
     def spa(path: str):
         f = DIST / path
         if path and f.is_file() and f.resolve().is_relative_to(DIST.resolve()):

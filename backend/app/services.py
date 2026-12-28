@@ -1866,13 +1866,18 @@ def backup_db(keep: int = 14) -> dict | None:
     folder = DB_PATH.parent / "backups"
     folder.mkdir(parents=True, exist_ok=True)
     dest = folder / f"openrun-{dt.date.today().isoformat()}.db"
+    _room_for_backup(folder, DB_PATH.stat().st_size)
+    part = dest.with_suffix(".part")  # a copy cut short must never look like a good one
+    part.unlink(missing_ok=True)
     src = sqlite3.connect(DB_PATH)
-    out = sqlite3.connect(dest)
+    out = sqlite3.connect(part)
     try:
         src.backup(out)
     finally:
         out.close()
         src.close()
+    part.chmod(0o600)
+    part.replace(dest)
     old = sorted(folder.glob("openrun-*.db"))[:-keep]
     for f in old:
         f.unlink()
@@ -1880,6 +1885,17 @@ def backup_db(keep: int = 14) -> dict | None:
 
     remote = offsite.upload_backup(dest)  # encrypted copy off the server (Backblaze B2), when configured
     return {"file": dest.name, "kept": min(keep, len(list(folder.glob('openrun-*.db')))), "offsite": remote}
+
+
+def _room_for_backup(folder, size: int) -> None:
+    """Never fill the disk with copies: drop the oldest until the new one fits twice, keeping the last."""
+    import shutil
+
+    olds = sorted(folder.glob("openrun-*.db"))
+    while shutil.disk_usage(folder).free < 2 * size and len(olds) > 1:
+        olds.pop(0).unlink()
+    if shutil.disk_usage(folder).free < 2 * size:
+        raise RuntimeError(f"not enough disk space for the backup ({size // 1_000_000} MB)")
 
 
 def delete_user(uid: int) -> None:

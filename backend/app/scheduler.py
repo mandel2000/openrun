@@ -6,6 +6,7 @@ from __future__ import annotations
 import datetime as dt
 import logging
 import threading
+import time
 
 from sqlmodel import Session, select
 
@@ -13,12 +14,16 @@ from . import demo
 from . import services as S
 from .db import User, engine
 from .i18n import _
+from .integrations import connector
 from .integrations import garmin as G
 from .tenancy import as_user
 
 log = logging.getLogger("openrun.scheduler")
 _lock = threading.Lock()
 PER_TICK = 2  # routines/syncs per minute: spreads Garmin calls when many users share one time
+PER_TICK_LIVE = 60  # with the connector the data arrives by itself and a routine asks Garmin for little
+TICK_BUDGET_S = 40  # leave the rest of the minute to the web
+_done: dict[int, str] = {}  # users whose routine already ran today: no need to look them up every minute
 STATE: dict = {"running": False, "last_tick": None, "last_backup": None, "backup_error": None}
 
 
@@ -39,9 +44,13 @@ def tick() -> dict | None:
     if not _lock.acquire(blocking=False):
         return None
     out: dict = {}
+    today, t0 = dt.date.today().isoformat(), time.monotonic()
+    limit = PER_TICK_LIVE if connector.enabled() else PER_TICK
     try:
         for uid in user_ids():
-            if len(out) >= PER_TICK or G.cooling_down():
+            if _done.get(uid) == today:
+                continue
+            if len(out) >= limit or time.monotonic() - t0 > TICK_BUDGET_S or G.cooling_down():
                 break  # the rest are still due: next tick
             if demo.is_demo(uid):  # no routine: its data is rebuilt each day instead
                 try:
@@ -52,12 +61,16 @@ def tick() -> dict | None:
                 continue
             try:
                 with as_user(uid), Session(engine) as s:
-                    if due(S.get_settings(s), S.meta_get(s, "daily_log").get("last_date"), dt.datetime.now()):
+                    last = S.meta_get(s, "daily_log").get("last_date")
+                    if due(S.get_settings(s), last, dt.datetime.now()):
                         log.info("running daily routine for user %s", uid)
                         out[uid] = S.daily_routine(s)
+                        last = today
+                    if last == today:
+                        _done[uid] = today
             except Exception:  # noqa: BLE001 - one user's failure must not stop the others
                 log.exception("daily routine failed for user %s", uid)
-        if out or _backup_due():
+        if _backup_due():
             try:
                 res = S.backup_db() or {}
                 STATE.update(last_backup=dt.datetime.now().isoformat(timespec="seconds"), backup_error=None,
@@ -104,10 +117,8 @@ INTRADAY_EVERY_S = 2 * 3600
 
 def intraday(_ran: dict) -> None:
     """Every ~2 h between 9:00 and 22:00: pick up new runs, analyse and notify them."""
-    import time
-
     now = dt.datetime.now()
-    if not 9 <= now.hour < 22:
+    if connector.enabled() or not 9 <= now.hour < 22:  # with the connector new runs arrive by themselves
         return
     done = 0
     for uid in user_ids():
