@@ -18,6 +18,14 @@ All notable changes to OpenRun are documented here. The format follows [Keep a C
 - "Garmin" is shown next to the data that comes from Garmin, in the app and in shared images, as its brand guidelines ask.
 
 ### Fixed
+- Training plans reworked against published research ([docs/science.md](docs/science.md)). Plans already created don't change until you generate them again.
+  - Long runs build toward a distance that suits the race (half: 16 km for beginners, 19–20 for the rest, a bit more in demanding mode) even on a modest weekly volume, always within the +10 % per run limit.
+  - The kilometres planned add up to the weekly target, with midweek runs that fit in a day.
+  - Threshold and goal-pace sessions grow through the plan, and 5K and 10K plans on few days include VO₂max work.
+  - Demanding mode places fewer recovery weeks in short plans.
+  - Race week keeps enough easy running, and never a hard or long run in the last two days (it could happen with some fixed running days).
+  - A warning when there is no time to build a long enough long run.
+- Creating a plan warns when its first week is far above what you really ran in the last 4 weeks.
 - Docker instructions no longer point to an image that cannot be downloaded: Docker Compose builds it from your checkout (upgrade with `git pull && docker compose up -d --build`; `OPENRUN_VERSION` is gone), and *Settings › Coach* shows how to build it for the MCP server.
 - The *Copy* button no longer covers the text in *Settings* on small screens.
 - The server could stop answering for 30 seconds or more when a few people opened the app at the same moment: checking the session blocked everything else while the database was busy.

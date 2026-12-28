@@ -35,8 +35,16 @@ Nota: un reportaje del WSJ (febrero 2026) citado por the5krunner recogía fisiot
 - Piramidal en base/desarrollo (más umbral) y más polarizado cerca de la carrera (VO₂máx y ritmo de carrera). Filipas et al. 2022: piramidal → polarizado dio la mayor mejora en 5K en 16 semanas.
 
 ### Volumen por sesión (Daniels)
-- Umbral ≤ 10 % del volumen semanal; I ≤ min(10 km, 8 %), repeticiones de 3–5 min con recuperación ≈ igual; R ≤ min(8 km, 5 %), recuperación completa.
-- La tirada larga sale de la semana, no de la salida más larga del corredor: 25–34 % del volumen semanal con 4–7 días (Daniels: 30 % por debajo de ~65 km/semana, 25 % por encima, nunca más de 150 min), 40 % con 3 días, hasta 42 % en el pico de maratón. En una media con poco volumen semanal esa parte crece a lo largo del plan (hasta 46 % con 4 días, 48 % con 3) para que la tirada se acerque a 16 km, siempre dentro del +10 % por sesión: el plan de iniciación de Higdon llega a 10 millas y, en una cohorte de 556 corredores, las tiradas más largas se asociaron a mejores tiempos en media y no a más lesiones ([Fokkema et al. 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7496388/); asociación, no prueba).
+- Umbral ~10 % del volumen semanal, I ~8 % (máx. 10 km); con pocos kilómetros o pocos días, donde esas partes se quedan en nada, hasta 12,5 % y 9,5 %; el umbral crece a lo largo del plan. I en repeticiones de 3–5 min con recuperación ≈ igual; R ≤ min(8 km, 5 %), recuperación completa.
+- La tirada larga sale de la semana, no de la salida más larga del corredor: 25–34 % del volumen semanal con 4–7 días (Daniels: 30 % por debajo de ~65 km/semana, 25 % por encima), 40 % con 3 días, hasta 6 puntos más en el pico de maratón. Con poco volumen semanal eso se queda corto, así que desde 10K esa parte crece a lo largo del plan hasta que la tirada llega a un objetivo, siempre dentro del +10 % por sesión. Los principiantes llegan al final; el resto, a ~70 % de la carga, para repetir tiradas cerca del máximo. Evidencia: el plan de media [Novice 2](https://www.halhigdon.com/training-programs/half-marathon-training/novice-2-half-marathon/) de Higdon, de 4 días, llega a 12 millas (19 km) con 23 millas semanales; en 556 corredores, las tiradas más largas se asociaron a mejores tiempos en media y no a más lesiones, y los maratonianos con una tirada máxima de menos de 25 km acabaron ~13 min más lentos ([Fokkema et al. 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7496388/); asociaciones, no prueba).
+
+  | | Objetivo, principiante / intermedio / avanzado | Máximo de la semana, 3 / 4 / 5 / 6 / 7 días |
+  |---|---|---|
+  | 10K | 9 / 13 / 16 km | 46 / 40 / 35 / 31 / 28 % |
+  | Media | 16 / 19 / 20 km | 50 / 48 / 42 / 37 / 34 % |
+  | Maratón | 28 / 30 / 32 km | 56 / 53 / 46 / 40 / 36 % |
+
+- Si el punto de partida no permite una tirada suficiente (7 km para un 10K, 14 para una media, 25 para un maratón), el plan lo avisa en vez de forzarla.
 - Tope por objetivo y nivel (principiante / intermedio / avanzado): 5K 10 / 13 / 16 km; 10K 12 / 16 / 19 km; media 18 / 21 / 24 km; maratón 30 / 32 / 35 km. Un 10K no necesita tiradas de 20 km: el plan intermedio de 10K de Higdon llega a 8 millas (13 km) y la mayoría de planes usan 8–14 millas o 1,5–2 h.
 - Las tiradas con ritmo (cambios, progresiva) son ~10 % más cortas y, al llegar al tope, la distancia alterna entre el tope y ~10 % menos. En semanas de descarga y afinamiento baja con la semana.
 - Los días suaves no son iguales: más cortos el día después de una sesión dura (≤ 70 % de la tirada) y la víspera de la tirada (≤ 65 %), y una semana sí y otra no uno pasa a ser un rodaje medio-largo (Pfitzinger). Lo que no cabe va a calentamientos y vueltas a la calma más largos.
@@ -88,7 +96,11 @@ El modo cambia cuánto se entrena, nunca los ritmos (que salen de la forma actua
 
 ### Periodización y taper
 - Base (~40 %) → desarrollo (~35 %) → específico (~25 %) → afinamiento. Issurin 2010.
-- Taper: −40–60 % de volumen manteniendo intensidad y frecuencia, ~2 semanas (3 en maratón, 1 en 5K/10K). Bosquet et al. 2007 (meta-análisis); Mujika & Padilla 2003.
+- Taper: −40–60 % de volumen manteniendo intensidad y frecuencia, ~2 semanas (3 en maratón, 1 en 5K/10K). Bosquet et al. 2007 (meta-análisis); Mujika & Padilla 2003. Wang et al. 2023 ([metaanálisis](https://pmc.ncbi.nlm.nih.gov/articles/PMC10171681/)): lo que mejor funciona es −41–60 % durante 8–14 días y con ≥ 60 % ya no ayuda, así que la semana de carrera mantiene ~40 % de la semana pico además de la carrera. Cada semana de afinamiento baja respecto a la anterior ([Smyth y Lawlor 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8506252/)). En los dos días previos a la carrera solo hay rodaje suave, 5 km como mucho.
+- La subida semanal es la de los planes publicados: +5 a +9 % por semana en 92 planes de maratón ([Knopp et al. 2024](https://pmc.ncbi.nlm.nih.gov/articles/PMC11065819/)). A los corredores populares les va al menos igual de bien un reparto piramidal (más umbral que VO₂máx) que uno polarizado ([Rosenblat et al. 2024](https://pmc.ncbi.nlm.nih.gov/articles/PMC11329428/)).
+
+### Cómo se comprueban los planes
+- [`backend/tests/plan_quality.py`](../../backend/tests/plan_quality.py) genera 540 planes para corredores distintos y puntúa cada uno en seguridad (picos, subida semanal, días duros juntos, parte suave, descarga, tamaño de las sesiones, semana de carrera) y en eficacia (tiradas, volumen, ritmo objetivo, progreso, estímulo, afinamiento, variedad). Los tests fallan si los planes empeoran. Las fuentes anteriores marcan la mayoría de límites; los pesos y tolerancias son de OpenRun, así que una nota alta significa "sigue la evidencia que hemos encontrado", no un resultado probado en carrera.
 
 ### Ritmo objetivo realista
 - La mejora esperada se limita a +0,1–0,3 VDOT/semana según nivel; si el objetivo excede lo alcanzable, se avisa y se entrena con la forma actual (re-calibrando con resultados reales), no con el objetivo.

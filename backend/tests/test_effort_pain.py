@@ -170,3 +170,14 @@ def test_return_runs_leave_a_day_between(s):
     S.report_pain(s, "foot", 0)
     days = [w.date for w in s.exec(select(PlannedWorkout).order_by(PlannedWorkout.date)).all() if "_return" in w.data]
     assert days == [day(n) for n in (0, 2, 4, 6, 8)]
+
+
+def test_a_plan_far_above_recent_running_warns(s):
+    def warned(km):
+        plan = S.create_plan(s, {"goal": "half", "weeks": 10, "days_per_week": 4, "current_weekly_km": km, "vdot": 45, "start_date": day(0)})
+        return any("last 4 weeks" in x for x in plan["warnings"])
+    assert not warned(30)  # no history: nothing to compare with
+    for i in range(3):
+        s.add(Activity(external_id=f"warn-{i}", date=day(-5 * (i + 1)), sport="running", data={"distance_m": 7000}))
+    s.commit()
+    assert warned(30) and not warned(8)

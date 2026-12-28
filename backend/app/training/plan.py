@@ -17,9 +17,10 @@ Principles (see docs/science.md for full references):
   running days, and a ceiling by goal and level (a 10K needs 13-16 km, not 20: Higdon's
   intermediate 10K peaks at 8 miles; 8-14 miles / 1.5-2 h in most 10K plans). Long runs with
   faster running are a bit shorter, and the distance alternates once it reaches the ceiling.
-  Half marathon on a low volume: the share grows up to ~46-48% so the long run builds toward 16 km
-  (Higdon's novice half: 10 miles; longer longest runs go with faster times and not with more
-  injuries, Fokkema et al. 2020).
+  Half marathon on a low volume: the share grows up to ~46-52% so the long run builds toward 16 km
+  for beginners and 19 km for the rest (Higdon's novice half peaks at 10 miles; his 4-day Novice 2
+  and both intermediate plans at 12, on 23-34 miles a week; longer longest runs go with faster times
+  and not with more injuries, Fokkema et al. 2020).
 - Easy days are not all equal: a shorter day after hard work, a medium-long run midweek
   (Pfitzinger), and the hard day moves between the valid weekdays from week to week. Less
   monotony at the same load (Foster 1998), always keeping hard days apart (Bowerman's hard/easy).
@@ -69,12 +70,13 @@ class EffortMode:
     deload: float  # volume of a recovery week vs the last loading one
     dose: float  # amount of hard work in each session
     long: float  # ceiling of the long run
+    deload_cost: float = 1.0  # how much each recovery week weighs: higher places only the needed ones
 
 
 EFFORTS: dict[str, EffortMode] = {
     "easy": EffortMode(0.9, 1.05, 0.85, 3, 0.75, 0.8, 0.9),
     "medium": EffortMode(1.0, 1.08, 1.0, 4, 0.75, 1.0, 1.0),
-    "demanding": EffortMode(1.0, 1.10, 1.15, 4, 0.8, 1.15, 1.1),
+    "demanding": EffortMode(1.0, 1.10, 1.15, 4, 0.8, 1.15, 1.1, 4.0),
 }
 
 PEAK_VOLUME_KM = {  # typical peak weekly volume by goal/level (Daniels, Pfitzinger, Hudson)
@@ -103,11 +105,17 @@ DEFAULT_RUN_OFFSETS = {1: [6], 2: [2, 6], 3: [1, 3, 6], 4: [1, 3, 5, 6], 5: [1, 
 # otherwise get too long (session spikes) or too intense.
 FREQ_VOLUME = {1: 0.35, 2: 0.55, 3: 0.7, 4: 0.85, 5: 0.95, 6: 1.0, 7: 1.0}
 MIN_START_KM = {1: 5, 2: 8, 3: 12, 4: 16, 5: 20, 6: 25, 7: 30}
+LONG_SHARE_TOP = {2: 0.62, 3: 0.48, 4: 0.40, 5: 0.34, 6: 0.30, 7: 0.28}  # when the other runs are already full
 LONG_SHARE = {1: 1.0, 2: 0.55, 3: 0.40, 4: 0.34, 5: 0.30, 6: 0.27, 7: 0.25}
-# Half marathon on a low weekly volume: the shares above would peak at ~10 km. The long run takes a
-# growing share of the week (never over the max) until it reaches the distance to build toward.
-HALF_LONG_TARGET_KM = 16
-HALF_LONG_SHARE_MAX = {3: 0.48, 4: 0.46, 5: 0.40, 6: 0.36, 7: 0.33}
+# From 10K up: with the shares above the long run would stay short on a modest weekly volume. It takes
+# a growing share of the week (never over the max) until it reaches the distance to build toward.
+LONG_TARGET_KM = {"10k": {"beginner": 9, "intermediate": 13, "advanced": 16},
+                  "half": {"beginner": 16, "intermediate": 19, "advanced": 20},
+                  "marathon": {"beginner": 28, "intermediate": 30, "advanced": 32}}
+LONG_SHARE_MAX = {"10k": {2: 0.60, 3: 0.46, 4: 0.40, 5: 0.35, 6: 0.31, 7: 0.28},
+                  "half": {2: 0.60, 3: 0.50, 4: 0.48, 5: 0.42, 6: 0.37, 7: 0.34},  # Higdon's 4-day half plan reaches 52%
+                  "marathon": {3: 0.56, 4: 0.53, 5: 0.46, 6: 0.40, 7: 0.36}}  # and his novice marathon, 50%
+LONG_ENOUGH_KM = {"10k": 7, "half": 14, "marathon": 25}  # a shorter longest run gets a warning (Fokkema 2020 for the marathon)
 SPIKE_WINDOW = 4  # weeks: Frandsen compares with the longest run of the previous 30 days
 SESSION_SPIKE = 1.10  # max ratio vs the longest run so far (Frandsen 2025)
 
@@ -175,7 +183,7 @@ def _phase_split(n_weeks: int, goal: Goal) -> list[str]:
     return ["base"] * base_n + ["build"] * build_n + ["peak"] * peak_n + ["taper"] * taper_n
 
 
-def _recovery_weeks(phases: tuple[str, ...], every: int) -> set[int]:
+def _recovery_weeks(phases: tuple[str, ...], every: int, each: float = 1.0) -> set[int]:
     """Indexes of the recovery weeks: at most `every - 1` loading weeks in a row (`every` right
     before the taper), closing a phase when possible and leaving the specific weeks before the taper (a rest in itself) for work."""
     n = sum(1 for p in phases if p != "taper")
@@ -189,7 +197,7 @@ def _recovery_weeks(phases: tuple[str, ...], every: int) -> set[int]:
         options = [(2.0 if left == every else 0.0, ())] if left <= every - 1 or (taper and left == every) else []
         for load in range(1, min(every - 1, left - 1) + 1):
             i = start + load
-            cost = (every - 1 - load) ** 2 + (4.0 if load == 1 else 1.0)
+            cost = (every - 1 - load) ** 2 + (3.0 if load == 1 else 0.0) + each
             if start == 0 and load == 1:
                 cost += 20  # nothing to recover from yet
             if phases[i] == "peak":
@@ -211,8 +219,9 @@ def _volumes(req: PlanRequest, phases: list[str], peak: float, n_days: int) -> t
     vol = max(req.current_weekly_km * mode.start, MIN_START_KM[n_days])
     if req.max_weekly_km:
         vol = min(vol, req.max_weekly_km)
-    every = 3 if (req.age or 0) >= 50 or req.level == "beginner" else mode.deload_every
-    rest = _recovery_weeks(tuple(phases), every)
+    # beginners rest more often, except in short plans, where a third recovery week would leave no time to build
+    every = 3 if (req.age or 0) >= 50 or (req.level == "beginner" and len(phases) > 9) else mode.deload_every
+    rest = _recovery_weeks(tuple(phases), every, mode.deload_cost)
     vols, recov = [], []
     taper_ix = 0
     last_load = vol
@@ -286,14 +295,27 @@ class _Ctx:
     hills: bool
     effort: str = "medium"
     hard_max: float = 999  # most minutes of hard running in one session (keeps the week near 80/20)
+    days: int = 4  # running days: with fewer, each run is longer
+    novice: bool = False
+    progress: float = 0.5  # 0 at the start of the plan, 1 before the taper: threshold work grows with it
+
+    # Daniels' limits (T 10%, I 8% of the week) leave sessions too short to work on a modest volume: his
+    # own basic sessions are 20' of T and 4-5 x 1000 m. Below ~60 km a week the share is larger, not for beginners.
+    @property
+    def t_km(self) -> float:
+        if self.novice:
+            return max(2.6 + 0.8 * self.progress, (0.9 + 0.2 * self.progress) * 0.10 * self.weekly_km)
+        few = 1.15 if self.days <= 3 else 1  # the only hard session of the week
+        return max(3.0, min(0.125 * self.weekly_km, few * (0.9 + 0.2 * self.progress) * max(0.10 * self.weekly_km, 0.06 * self.weekly_km + 2.4)))
 
     @property
-    def t_km(self) -> float:  # threshold <= 10% weekly (Daniels)
-        return max(3.0, 0.10 * self.weekly_km)
+    def i_km(self) -> float:
+        few = 1.15 if self.days <= 3 and not self.novice else 1
+        return max(2.4, min(10.0, 0.095 * self.weekly_km, few * max(0.08 * self.weekly_km, 0 if self.novice else 0.05 * self.weekly_km + 1.6)))
 
     @property
-    def i_km(self) -> float:  # interval <= min(10 km, 8% weekly)
-        return max(2.4, min(10.0, 0.08 * self.weekly_km))
+    def light_km(self) -> float:  # a whole run with some faster running
+        return self.weekly_km * {1: 0.5, 2: 0.36, 3: 0.24}.get(self.days, 0.18)
 
     @property
     def r_km(self) -> float:  # repetition <= min(8 km, 5% weekly)
@@ -306,10 +328,10 @@ class _Ctx:
 
 Builder = Callable[[int, float], W.Workout]  # (times used before, dose scale 0-1) -> workout
 RACE_ZONE = {"5k": ("five_k", "5K"), "10k": ("ten_k", "10K"), "half": ("half", None), "marathon": ("marathon", None)}
-RACE_SETS = {  # (reps, metres, rest s) at goal pace, peak phase
-    "5k": [(5, 1000, 150), (6, 800, 120), (4, 1200, 180), (3, 1600, 180)],
-    "10k": [(5, 1600, 90), (4, 2000, 90), (6, 1000, 60), (3, 3000, 120)],
-    "half": [(3, 3000, 120), (3, 4000, 120), (4, 2000, 90), (2, 5000, 150)],
+RACE_SETS = {  # (reps, metres, rest s) at goal pace, peak phase: a ladder, each step longer or less broken than the last
+    "5k": [(6, 800, 120), (5, 1000, 150), (4, 1200, 150), (3, 1600, 180)],
+    "10k": [(6, 1000, 60), (5, 1600, 90), (4, 2000, 90), (3, 3000, 120)],
+    "half": [(4, 2000, 90), (3, 3000, 120), (2, 5000, 150), (4, 3000, 90)],
     "marathon": [(2, 5000, 180), (3, 4000, 120), (2, 6000, 180), (2, 7000, 180)],
 }
 TAPER_SETS = {  # short sharpening sets at goal pace (Bosquet 2007: keep intensity, cut volume)
@@ -335,7 +357,7 @@ def _families(c: _Ctx) -> dict[str, list[tuple[str, Builder]]]:
         return max(lo, round(base * s))
 
     t_pace, i_pace = P.threshold.mid(), P.interval.mid()
-    t_total = min(40, round(c.t_km * t_pace / 60))
+    t_total = min(36, round(c.t_km * t_pace / 60))
     i_total_s = c.i_km * i_pace
     cruise_rep = 1000 if c.t_km < 6 else 1600 if c.t_km < 9 else 2000
     fam: dict[str, list[tuple[str, Builder]]] = {
@@ -351,12 +373,12 @@ def _families(c: _Ctx) -> dict[str, list[tuple[str, Builder]]]:
             ("fartlek_mona", lambda k, s: W.fartlek(P, "mona")),
         ],
         "aerobic": [
-            ("progression", lambda k, s: W.progression_run(P, max(5, wk * 0.18 * s))),
+            ("progression", lambda k, s: W.progression_run(P, max(5, c.light_km * s))),
             ("progressive_tempo", lambda k, s: W.progressive_tempo(P, max(12, round((c.t_min - 2) * s)))),
             ("tempo_short", lambda k, s: W.tempo(P, max(10, round((c.t_min - 8) * s)))),
         ],
         "threshold": [
-            ("cruise", lambda k, s: W.cruise_intervals(P, n(c.t_km * 1000 / cruise_rep, s, 3), cruise_rep)),
+            ("cruise", lambda k, s: W.cruise_intervals(P, min(n(c.t_km * 1000 / cruise_rep, s, 3), int(41 * 60 / (t_pace * cruise_rep / 1000))), cruise_rep)),
             ("tempo", lambda k, s: W.tempo(P, max(12, round(c.t_min * s)))),
             ("split_tempo", lambda k, s: W.split_tempo(P, 2 if t_total < 27 else 3,
                                                        max(6, round(t_total * s / (2 if t_total < 27 else 3))))),
@@ -365,7 +387,7 @@ def _families(c: _Ctx) -> dict[str, list[tuple[str, Builder]]]:
             ("tempo_reps", lambda k, s: W.tempo_plus_reps(P, max(10, round((c.t_min - 5) * s)), 4 if c.r_km < 2.5 else 6)),
         ],
         "vo2": [
-            ("vo2_dist", lambda k, s: W.vo2_intervals(P, n(c.i_km * 1000 / [800, 1000, 1200][k % 3], s, 3), [800, 1000, 1200][k % 3])),
+            ("vo2_dist", lambda k, s: W.vo2_intervals(P, min(n(c.i_km * 1000 / [800, 1000, 1200][k % 3], s, 3), 8000 // [800, 1000, 1200][k % 3]), [800, 1000, 1200][k % 3])),
             ("vo2_time", lambda k, s: W.vo2_time(P, max(3, min(6, round(i_total_s * s / 180))), 3)),
             ("norwegian_4x4", lambda k, s: W.norwegian_4x4(P, 4 if i_total_s * s >= 14 * 60 else 3)),
             ("float_400", lambda k, s: W.floating_400s(P, max(5, min(12, n(c.i_km * 1000 / 400, s, 5))))),
@@ -376,9 +398,9 @@ def _families(c: _Ctx) -> dict[str, list[tuple[str, Builder]]]:
             ("reps_400", lambda k, s: W.repetitions(P, max(5, min(10, n(c.r_km * 1000 / 400, s, 5))), 400)),
         ],
         "recovery": [
-            ("strides", lambda k, s: W.easy_with_strides(P, wk * 0.15)),
+            ("strides", lambda k, s: W.easy_with_strides(P, c.light_km * 0.85)),
             ("fartlek_light", lambda k, s: W.fartlek(P, "classic", 6)),
-            ("progression_light", lambda k, s: W.progression_run(P, max(5, wk * 0.15 * s))),
+            ("progression_light", lambda k, s: W.progression_run(P, max(5, c.light_km * 0.85 * s))),
         ],
         "strides": [("strides", lambda k, s: W.easy_with_strides(P, wk * 0.15))],
         # the second, lighter session of the week when there is a single hard day
@@ -403,8 +425,8 @@ def _families(c: _Ctx) -> dict[str, list[tuple[str, Builder]]]:
         def race_set(r: tuple[int, int, int]) -> Builder:
             def build(k: int, s: float) -> W.Workout:
                 reps = max(2, round(r[0] * s))
-                unit = 500 if wk >= 20 else 200
-                metres = max(2 * unit if unit == 500 else 600, round(r[0] * r[1] * s / reps / unit) * unit)  # shorter reps once at 2
+                unit = 500 if r[1] >= 2000 and wk >= 20 else 200
+                metres = max(1000 if unit == 500 else 600, round(r[0] * r[1] * s / reps / unit) * unit)  # shorter reps once at 2
                 return W.race_pace_intervals(P, zone, reps, min(metres, r[1]), r[2], _label(c.goal))
             return build
         fam["race"] = [(f"race_{i}", race_set(r)) for i, r in enumerate(RACE_SETS[c.goal])]
@@ -445,7 +467,8 @@ class _Picker:
             variants = {k: v for k, v in variants.items() if k not in _HILLY} or variants
         if family not in self.order:
             o = list(variants)
-            self.rng.shuffle(o)
+            if not (family == "race" and c.goal in RACE_SETS):  # goal-pace sets go in order: they progress
+                self.rng.shuffle(o)
             self.order[family] = o
         order = [x for x in self.order[family] if x in variants] + [x for x in variants if x not in self.order[family]]
         recent = {x for w, x in self.recent if week - w <= 2} | {_SAME.get(x, x) for x in (avoid or set())}
@@ -507,6 +530,7 @@ SINGLE_QUALITY = {
     "peak": ["race", "threshold", "race", "vo2"],
     "taper": ["taper"],
 }
+SINGLE_QUALITY_SHORT = SINGLE_QUALITY | {"build": ["vo2", "threshold", "vo2", "speed"]}  # 5K and 10K need VO2max even in short plans
 
 
 # Easy mode: one hard session a week, with less VO2max and more continuous or playful work.
@@ -522,13 +546,16 @@ def _quality_sessions(picker: _Picker, c: _Ctx, phase: str, wk_in_phase: int, n_
                       recovery: bool, week: int) -> list[W.Workout]:
     if n_q <= 0:
         return []
+    if recovery and (c.days <= 2 or c.weekly_km < 18):  # on small weeks any other format is as long as a normal day
+        km = max(min(c.light_km * 0.9, c.budget_km), 4.0)
+        return [W.easy_with_strides(c.paces, km, 4) for _i in range(n_q)]
     if recovery:
         return [picker.pick("recovery", c, week) for _i in range(n_q)]
     if phase == "base" and level == "beginner" and wk_in_phase < 2:
         return [W.easy_with_strides(c.paces, min(c.weekly_km * 0.18, c.budget_km * 0.9)),
                 W.easy_with_strides(c.paces, min(c.weekly_km * 0.15, c.budget_km * 0.8), 4)][:n_q]
     if n_q == 1:
-        rot = (SINGLE_QUALITY_EASY if c.effort == "easy" else SINGLE_QUALITY)[phase]
+        rot = (SINGLE_QUALITY_EASY if c.effort == "easy" else SINGLE_QUALITY_SHORT if c.goal in ("5k", "10k") else SINGLE_QUALITY)[phase]
         if c.goal == "base" and phase != "base":
             rot = ["threshold", "vo2"]
         return [picker.pick(rot[wk_in_phase % len(rot)], c, week)]
@@ -550,7 +577,7 @@ def _long_style(goal: str, phase: str, n_days: int, wk_in_phase: int, is_rec: bo
         return ("strides" if wk_in_phase % 2 else "easy"), 0
     if goal in ("half", "marathon") and phase == "peak" and wk_in_phase % 2 == 1:
         if n_days >= 4:  # with fewer days the quality session already carries race pace (80/20)
-            return "fast", 0.4 if goal == "marathon" else 0.3
+            return "fast", (0.25 if level == "beginner" else 0.4) if goal == "marathon" else (0.2 if level == "beginner" else 0.3)
         return "surges", 0
     if n_days == 1:  # the only run of the week carries the stimulus
         return ["surges", "progressive", "easy"][wk_in_phase % 3], 0
@@ -842,7 +869,11 @@ def _generate(req: PlanRequest) -> dict:
     quality_counter: dict[str, int] = {}
     longs = [max(req.longest_recent_run_km or 0, 3.0)]  # longest run of each previous week
     n_easy_runs = 0
+    done_load = 0.0  # km of the last loading week: the lower of its target and what it really holds
     for wi, (phase, vol, is_rec) in enumerate(zip(phases, vols, recov)):
+        # follow what the previous weeks really hold: sessions come in whole kilometres and sizes
+        if done_load and phase != "taper":
+            vol = min(vol, round(done_load * (mode.deload if is_rec else max(mode.growth, 1.08)), 1))
         # Paces progress conservatively toward goal fitness; re-calibrate from real results.
         vdot = vdot0 + VDOT_GAIN_PER_WEEK[req.level] * wi * 0.5
         if goal_vdot:
@@ -858,16 +889,29 @@ def _generate(req: PlanRequest) -> dict:
         # Long run: a share of the week, capped by goal/level, by time and by +10% over the longest
         # run of the last weeks. It follows the weekly volume, so it drops on recovery and taper weeks.
         long_cap_by_time = cap_min * 60 / paces.long.mid()
-        share = long_share + (0.06 if req.goal == "marathon" and phase == "peak" and n_days >= 3 else 0)
+        share = long_share + (0.06 if req.goal == "marathon" and phase == "peak" and n_days >= 3 and not is_rec else 0)
         style, fast_share = _long_style(req.goal, phase, n_days, wk_in_phase, is_rec, req.level, n_q_default == 1)
         if req.effort == "easy" and n_days > 1 and style in ("surges", "progressive"):
             style = "strides"  # in easy mode the long run is always relaxed
         want = vol * share
-        if req.goal == "half" and n_days >= 3 and phase != "taper":
-            progress = min(1.0, (wi + 1) / max(1, n_weeks - len(TAPER["half"])))
-            want = max(want, min(HALF_LONG_TARGET_KM * mode.long, vol * (share + (HALF_LONG_SHARE_MAX[n_days] - share) * progress)))
+        if n_days in LONG_SHARE_MAX.get(req.goal, {}) and phase != "taper":
+            novice = req.level == "beginner"
+            # beginners get there at the end; the rest a few weeks earlier, to repeat long runs near the top
+            progress = min(1.0, (wi + 1) / max(1, (n_weeks - len(TAPER[req.goal])) * (0.85 if novice or is_rec else 0.7)))
+            target = LONG_TARGET_KM[req.goal][req.level] * mode.long
+            most = LONG_SHARE_MAX[req.goal][n_days] - (0.04 if is_rec else 0)
+            want = max(want, min(target, vol * (share + (most - share) * progress)))
+            if not is_rec and not novice and req.effort != "easy":  # don't start far below what they already run
+                start_share = share + (most - share) * (0.2 if req.goal == "10k" else 0.5)
+                want = max(want, min(target, vol * start_share, max(longs[-SPIKE_WINDOW:])))
+            if req.goal == "marathon" and style == "fast":  # the long run with goal pace is shorter than the longest one
+                want *= 0.88
+        if req.goal not in LONG_TARGET_KM and not is_rec and phase != "taper" and n_days >= 3 and req.effort != "easy" and req.level != "beginner":
+            want = max(want, min(vol * (long_share + 0.04), max(longs[-SPIKE_WINDOW:])))  # nor in the shorter races
         ceiling = min(cap_km, long_cap_by_time)
-        if style in ("surges", "progressive") or (want >= ceiling and wk_in_phase % 2 and n_days > 1):
+        if style == "surges" and want < 0.9 * ceiling:
+            pass  # still building up: a minute of faster running now and then doesn't call for a shorter run
+        elif style in ("surges", "progressive") or (want >= ceiling and wk_in_phase % 2 and n_days > 1):
             want *= 0.9  # long runs with faster running are shorter; at the ceiling, alternate longer and shorter
             ceiling *= 0.9
         long_km = max(min(want, ceiling, spike_cap), 3)
@@ -878,7 +922,8 @@ def _generate(req: PlanRequest) -> dict:
         fast_min = long_km * fast_share * paces.marathon.mid() / 60 if style == "fast" else 0
         hard_max = 0.24 * week_min - fast_min if n_q == 1 or fast_min else 0.14 * week_min
         # a quality session never outgrows the spike limit, the long run nor its share of the week
-        ctx = _Ctx(req.goal, paces, vol, max(min(spike_cap, long_km * 1.05, vol * max(0.25, 1 / n_days)), 5.0), req.hills, req.effort, hard_max)
+        ctx = _Ctx(req.goal, paces, vol, max(min(spike_cap, long_km * 1.05, vol * max(0.25, 1 / n_days)), 5.0), req.hills, req.effort, hard_max,
+                   n_days, req.level == "beginner", min(1.0, wi / max(1, len(phases) - len(TAPER[req.goal]) - 1)))
         # the rotation of stimuli skips recovery weeks, so a short peak still gets its race-pace session
         q_ix = quality_counter.get(phase, 0)
         if not is_rec:
@@ -891,15 +936,22 @@ def _generate(req: PlanRequest) -> dict:
 
         # round down: never round past the spike limit. A short long run still building toward the half
         # keeps its decimals, because losing up to 0.5 km every week would stall it.
-        building = req.goal == "half" and phase != "taper" and long_km < 12
+        building = req.goal in LONG_TARGET_KM and phase != "taper" and long_km < 16
         long_km = math.floor(long_km * 10 + 1e-6) / 10 if building else math.floor(long_km * 2) / 2
-        if style == "fast":
-            fast_zone = "marathon" if req.goal == "marathon" else "half"
-            lw = W.long_run(paces, long_km, fast_finish_km=round(min(16 if req.goal == "marathon" else 8, long_km * fast_share)),
-                            fast_zone=fast_zone, exact=building)
-        else:
-            lw = W.long_run(paces, long_km, style=style, exact=building)
-        lw.family, lw.variant = "long", style
+
+        def make_long(km: float, style: str = style, fast_share: float = fast_share, paces: TrainingPaces = paces, exact: bool = building,
+                      spike_cap: float = spike_cap) -> W.Workout:
+            if style == "fast":
+                w = W.long_run(paces, km, fast_finish_km=round(min(16 if req.goal == "marathon" else 8, km * fast_share)),
+                               fast_zone="marathon" if req.goal == "marathon" else "half", exact=exact)
+            else:
+                w = W.long_run(paces, km, style=style, exact=exact)
+            if exact and w.distance_km > spike_cap and km > 3.2:  # surges and strides add a few metres
+                return make_long(round(km - 0.1, 1))
+            w.family, w.variant = "long", style
+            return w
+
+        lw = make_long(long_km)
         if lw.intensity != "low" and len(quality) > 1:
             # Long run already carries race-pace work: keep only 2 hard days/week (80/20)
             quality[1] = W.easy_with_strides(paces, min(vol * 0.15, long_km * 0.8))
@@ -927,6 +979,8 @@ def _generate(req: PlanRequest) -> dict:
             if light_slot and not is_race_week and not is_rec and len(easy_days) >= 2 - (phase == "taper"):
                 light_day = next((d for d in free if (L - d) % 7 != 1), free[0])
                 q_types = {q.type for q in quality} | ({"fartlek", "tempo"} if req.effort == "easy" else set())
+                if gap[light_day] < 2:
+                    q_types |= {"fartlek", "tempo"}  # next to a hard day: only strides, pickups or hill sprints
                 avoid = ({"fartlek_light"} if q_types & {"fartlek", "hills", "intervals"} else set()) | ({"progression_light"} if q_types & {"progression", "tempo"} else set())
                 lt = picker.pick("strides" if phase == "taper" else "light", ctx, wi, avoid=avoid)
                 if lt.intensity != "low" and lw.intensity != "low":
@@ -944,15 +998,18 @@ def _generate(req: PlanRequest) -> dict:
             tot_w = sum(weight.values())
             # An easy day never rivals the long run (less so the day before it). What doesn't fit goes
             # into longer warm-ups and cool-downs of the week's sessions, as coaches do.
-            limit = {d: long_km * (0.65 if (L - d) % 7 == 1 else 0.9 if d == medium else 0.7 if weight[d] < 0.9 else 0.8) for d in plain}
+            few = n_days <= 3  # the only easy run of the week can be longer
+            by_time = (92 if req.goal == "marathon" else 85) * 60 / paces.easy.mid()  # midweek runs have to fit in a day
+            limit = {d: min(by_time, long_km * (0.65 if (L - d) % 7 == 1 and not few else 0.9 if d == medium or few else 0.7 if weight[d] < 0.9 else 0.8))
+                     for d in plain}
             spare = sum(max(0.0, remaining * weight[d] / tot_w - limit[d]) for d in plain)
             sessions = [w for d, w in assigned.items() if w and d != L and w.type != "race"]
             if spare >= 1 and sessions and not is_race_week:
-                room = min(max(ctx.budget_km, vol * 0.28), max(long_km * 0.85, 6.0))
+                room = min(max(ctx.budget_km, vol * 0.28), max(long_km * 0.85, 6.0), by_time * 1.1)
                 for w in sessions:
-                    W.pad(w, min(spare / len(sessions), 3.0, max(0.0, room - w.distance_km)))
+                    W.pad(w, min(spare / len(sessions), 5.0 if few else 3.0, max(0.0, room - w.distance_km)))
             for d in plain:
-                km = max(3.0, min(remaining * weight[d] / tot_w, limit[d], spike_cap))
+                km = max(min(3.0, max(2.0, 0.7 * vol / n_days)), min(remaining * weight[d] / tot_w, limit[d], spike_cap))
                 if roles[d] == "R":
                     w = W.recovery_run(paces, km)
                     w.family, w.variant = "easy", "recovery"
@@ -972,11 +1029,56 @@ def _generate(req: PlanRequest) -> dict:
             # keep a short sharpening session first, then easy runs
             keep = sorted(assigned, key=lambda d: (assigned[d].intensity == "low", d))[: max(0, n_days - (2 if shake else 1))]
             assigned = {d: assigned[d] for d in keep}
+            # two days before the race only a short easy run: the sharpening session goes to an earlier day
+            for d in [d for d in keep if race_day - d <= 2]:
+                w = assigned[d]
+                earlier = [x for x in keep if race_day - x > 2 and assigned[x].intensity == "low"]
+                if w.intensity != "low" and earlier:
+                    assigned[max(earlier)] = w
+                w = assigned[d] = W.easy_run(paces, max(3.0, min(w.distance_km, 5.0, vol * 0.25)))
+                w.family, w.variant = "easy", "easy"
             if shake:
                 assigned[race_day - 1] = W.shakeout(paces)
+            # the race takes most of the week; the training around it still has to be ~40% of a normal
+            # week, or it stops being a taper and becomes a rest (Wang 2023: -41 to -60%)
+            short = 0.4 * max(vols) - sum(w.distance_km for w in assigned.values())
+            far = [d for d in keep if race_day - d > 2]
+            for d in [d for d in far if assigned[d].type in ("easy", "strides")] + [d for d in far if assigned[d].type == "race_pace"]:
+                if short < 0.5:
+                    break
+                w, km0 = assigned[d], assigned[d].distance_km
+                if w.type == "race_pace":
+                    W.pad(w, min(short, 3))
+                else:
+                    km = min(km0 + short, 0.2 * max(vols), 8)
+                    if km < km0 + 0.5:
+                        continue
+                    new = W.easy_run(paces, km) if w.type == "easy" else W.easy_with_strides(paces, km)
+                    new.family, new.variant = w.family, w.variant
+                    assigned[d] = new
+                short -= assigned[d].distance_km - km0
             assigned[race_day] = W.race(paces, req.goal, dist, zone)
             if not req.race_date:  # no target race: end with a time trial to re-calibrate VDOT
                 assigned[race_day].title = "🏁 " + _("{goal} test (time trial)", goal=_label(req.goal))
+
+        if not is_race_week and n_days > 1:
+            # what still doesn't fit goes to the long run, within its own limits
+            short = vol - sum(w.distance_km for w in assigned.values() if w)
+            if not easy_days and short <= -0.5:
+                for w in [w for d, w in assigned.items() if w and d != L]:
+                    W.trim(w, w.distance_km + short)
+            if not easy_days and short >= 1 and phase != "taper":  # two running days: the session takes its part
+                for w in [w for d, w in assigned.items() if w and d != L]:
+                    W.pad(w, min(short, max(0.0, min(vol * 0.45, long_km * 0.9) - w.distance_km)))
+                short = vol - sum(w.distance_km for w in assigned.values() if w)
+            top = min(LONG_TARGET_KM[req.goal][req.level] * mode.long if req.goal in LONG_TARGET_KM else cap_km, long_cap_by_time, spike_cap,
+                      vol * (long_share if is_rec else max(LONG_SHARE_TOP[n_days], LONG_SHARE_MAX.get(req.goal, {}).get(n_days, 0))), lw.distance_km + 3)
+            if short >= 0.8 and phase != "taper" and style != "fast" and top >= lw.distance_km + 0.5:
+                assigned[L] = lw = make_long(math.floor(min(lw.distance_km + short, top) * 2) / 2)
+                longs[-1] = max(longs[-1], lw.distance_km)
+        if phase != "taper" and not is_rec:
+            held = sum(w.distance_km for w in assigned.values() if w)
+            done_load = min(vol, held) if held < 0.98 * vol else vol
 
         week = PlanWeek(wi + 1, phase, vol if n_days > 1 else round(long_km, 1), vdot, is_recovery=is_rec)
         for day in sorted(d for d, w in assigned.items() if w):
@@ -993,6 +1095,11 @@ def _generate(req: PlanRequest) -> dict:
         weeks.append(week)
 
     final_vdot = weeks[-1].vdot
+    longest = max((w.distance_km for wk in weeks for w in wk.workouts if w.type == "long"), default=0)
+    if longest < LONG_ENOUGH_KM.get(req.goal, 0) and n_days > 1:
+        warnings.append(_("From your current base the long run only reaches {km} km, short for a {goal}. More weeks, another race date or a shorter "
+                          "race would prepare you better; if you go ahead, plan to finish, not to race.", km=f"{longest:g}", goal=_label(req.goal)))
+
     return {
         "name": req.name or _plan_name(req.goal, n_weeks),
         "goal": req.goal,
