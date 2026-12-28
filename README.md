@@ -106,6 +106,7 @@ Consumer subscriptions (Claude, ChatGPT, Gemini) do not include API access for t
 | [Configuration](docs/configuration.md) | Every environment variable |
 | [MCP](docs/mcp.md) | Use the coach from Claude Desktop or Gemini CLI |
 | [Integrations](docs/integrations.md) | Garmin, files and Strava, heart-rate straps, weather, race calendar |
+| [Connector API](docs/connectors.md) | Linking a provider through a separate service with its official API |
 | [Architecture](docs/architecture.md) | How the code is organised |
 | [The science](docs/science.md) | What the plans are based on |
 | [Español](docs/es/) | Guías en español |

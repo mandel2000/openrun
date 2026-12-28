@@ -3,8 +3,8 @@ import { t } from '../i18n'
 /** Garmin's brand rules: its data carries a visible "Garmin" next to the title of each view. */
 export const isGarmin = (a?: { source?: string; external_id?: string } | null) => a?.source === 'garmin' || !!a?.external_id?.startsWith('garmin:')
 
-export function GarminTag() {
-  return <span className="small muted garmin-tag">Garmin</span>
+export function GarminTag({ device }: { device?: string }) {
+  return <span className="small muted garmin-tag">Garmin{device ? ` ${device}` : ''}</span>
 }
 
 /** For views computed from Garmin data together with other sources. */

@@ -9,6 +9,10 @@ export type GStatus = {
   needs_mfa?: boolean
   error?: string
   last_sync?: string | null
+  connector?: boolean // this server connects through Garmin's own page
+  official?: boolean // this user is connected (or would connect) that way
+  not_allowed?: ('activities' | 'health' | 'workouts')[]
+  workouts?: { sent: number; pending: number; failed: number }
 }
 
 export type Step = {

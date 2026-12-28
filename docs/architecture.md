@@ -17,7 +17,7 @@ scheduler.py (thread): daily routine, intraday sync, backups ─► services.py
 | `main.py` | FastAPI app: auth middleware, all `/api/*` endpoints, serves `frontend/dist` |
 | `services.py` | Use cases: plans, workouts, sync, readiness, replanning, races, reviews, notifications. Endpoints, the scheduler and the coach tools all go through it |
 | `training/` | Pure, unit-tested training rules: `vdot.py` (Daniels), `plan.py` (plan generator), `workouts.py` (session library), `load.py` (TRIMP, CTL/ATL, readiness), `adapt.py` (readiness adjustments), `replan.py` (missed sessions, breaks), `analysis.py` (post-run analysis, pace insights), `heat.py`, `race_plan.py` (race strategy), `records.py` (PRs, predictions), `strength.py` |
-| `integrations/` | `garmin.py` (python-garminconnect, one session per user), `history_import.py` (FIT/GPX/TCX/Strava), `zepp.py`, `orycron.py` (race calendar) |
+| `integrations/` | `garmin.py` (python-garminconnect, one session per user), `history_import.py` (FIT/GPX/TCX/Strava), `connector.py` (optional service for official APIs, [connectors.md](connectors.md)), `zepp.py`, `orycron.py` (race calendar) |
 | `ai/coach.py` | System prompt, tool definitions and the tool loop for Anthropic and OpenAI-compatible providers; `run_tool()` is shared with the MCP server |
 | `mcp_server.py` | MCP stdio server: same tools, run against the local database or a remote server's `/api/tools/*` |
 | `db.py` | SQLModel tables and lightweight migrations (new nullable columns are added on start) |

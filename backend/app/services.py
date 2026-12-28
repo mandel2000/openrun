@@ -13,7 +13,7 @@ from sqlmodel import Session, select
 from . import i18n, units
 from .db import Activity, Athlete, Meta, Plan, PlannedWorkout, Race, Wellness, engine
 from .i18n import N_, _, language_name
-from .integrations import intervals
+from .integrations import connector, intervals
 from .integrations.garmin import GARMIN_FORMAT, garmin
 from .training import adapt, load
 from .training import feedback as FB
@@ -446,12 +446,12 @@ def push_to_garmin(s: Session, workout_ids: list[int]) -> list[dict]:
             res.append({"id": wid, "ok": False, "error": _("not a running workout")})
             continue
         try:
-            if pw.garmin_workout_id:
+            if pw.garmin_workout_id and not garmin.live:  # the connector replaces it by itself
                 try:
                     garmin.delete_workout(pw.garmin_workout_id)
                 except Exception:  # noqa: BLE001 - already deleted in Connect
                     pass
-            r = garmin.push_workout({**pw.data, "date": pw.date})
+            r = garmin.push_workout({**pw.data, "date": pw.date, "id": pw.id})
             pw.garmin_workout_id = str(r["workout_id"])
             s.add(pw)
             s.commit()
@@ -538,6 +538,8 @@ def meta_set(s: Session, key: str, value: dict) -> None:
 
 def sync_garmin(s: Session, days: int = 14, full: bool = False) -> dict:
     """Pull activities (last `days`, or the whole history when `full`), wellness and watch metrics."""
+    if garmin.live:  # everything arrives by itself (connector_event)
+        return {"activities": 0, "wellness_days": 0, "analyzed": 0, "metrics": {}}
     end = dt.date.today()
     start = end - dt.timedelta(days=days)
     acts = garmin.fetch_all_activities() if full or not s.exec(select(Activity)).first() else garmin.fetch_activities(start, end)
@@ -1496,9 +1498,16 @@ from .training import heat as HEAT  # noqa: E402
 def analyze_activity(s: Session, act: Activity, laps_raw: list[dict] | None = None) -> dict | None:
     if act.sport != "running" or (laps_raw is None and not act.external_id.startswith("garmin:")):
         return None
-    if laps_raw is None:
-        laps_raw = garmin.fetch_laps(act.external_id)
     pw = s.exec(select(PlannedWorkout).where(PlannedWorkout.activity_id == act.id)).first()
+    if laps_raw is None:
+        from .db import ActivityStream
+
+        row = s.get(ActivityStream, act.id)
+        laps_raw = (row.data if row else {}).get("laps")
+        if laps_raw is None:
+            laps_raw = garmin.fetch_laps(act.external_id)
+        elif pw:
+            laps_raw = AN.align_laps(laps_raw, pw.data.get("steps") or [])
     res = AN.analyze(AN.normalize_laps(laps_raw), pw.data if pw else None, get_athlete(s).lthr)
     res.update(planned_id=pw.id if pw else None, planned_title=pw.data.get("title") if pw else None,
                analyzed_at=dt.datetime.now().isoformat(timespec="seconds"))
@@ -1731,7 +1740,7 @@ VERDICT_TEXT = {"on_target": N_("on target ✅"), "too_easy": N_("easier than pl
 
 def intraday_sync(s: Session) -> dict:
     """Light sync during the day: new runs get analysed and notified right away."""
-    if not garmin.status().get("connected"):
+    if garmin.live or not garmin.status().get("connected"):
         return {"skipped": "garmin"}
     before = {a.id for a in s.exec(select(Activity)).all()}
     end = dt.date.today()
@@ -1740,20 +1749,102 @@ def intraday_sync(s: Session) -> dict:
     new = [a for a in s.exec(select(Activity).where(Activity.date >= (end - dt.timedelta(days=1)).isoformat())).all()
            if a.id not in before and a.sport == "running"]
     for act in new:
-        try:
-            res = analyze_activity(s, act)
-        except Exception:  # noqa: BLE001
-            res = None
-        km = round((act.data.get("distance_m") or 0) / 1000, 1)
-        title = f"{act.data.get('name') or _('Run')} · {units.text(f'{km} km')}"
-        if res and res.get("planned_title"):
-            body = f"{res['planned_title']}: {_(VERDICT_TEXT.get(res.get('verdict'), 'analysed'))}."
-            if res.get("notes"):
-                body += " " + res["notes"][0]
-        else:
-            body = _("Synced. Check the map and your splits.")
-        notify(s, "analysis", title, body, "/#progreso", f"act-{act.id}")
+        analyze_and_notify(s, act)
     return {"new": len(new)}
+
+
+def analyze_and_notify(s: Session, act: Activity) -> None:
+    try:
+        res = analyze_activity(s, act)
+    except Exception:  # noqa: BLE001
+        res = None
+    km = round((act.data.get("distance_m") or 0) / 1000, 1)
+    title = f"{act.data.get('name') or _('Run')} · {units.text(f'{km} km')}"
+    if res and res.get("planned_title"):
+        body = f"{res['planned_title']}: {_(VERDICT_TEXT.get(res.get('verdict'), 'analysed'))}."
+        if res.get("notes"):
+            body += " " + res["notes"][0]
+    else:
+        body = _("Synced. Check the map and your splits.")
+    notify(s, "analysis", title, body, "/#progreso", f"act-{act.id}")
+
+
+# ---------------------------------------------------------------- data sent by the Garmin connector (docs/connectors.md)
+
+
+def connector_event(s: Session, ev: dict) -> None:
+    """One event for the current user. The same event can arrive twice."""
+    from .tenancy import current_user_id
+
+    kind = ev.get("type")
+    if kind == "activity":
+        _connector_activity(s, ev)
+    elif kind == "wellness":
+        dt.date.fromisoformat(ev["date"])
+        row = {k: ev[k] for k in connector.SAME_WELLNESS if ev.get(k) is not None}
+        if row:
+            upsert_wellness(s, {"date": ev["date"], "source": "garmin", **row})
+        if ev.get("rest_hr") and not get_athlete(s).rest_hr:
+            update_athlete(s, rest_hr=int(ev["rest_hr"]))
+        if ev.get("vo2max"):
+            meta_set(s, "garmin_metrics", {**meta_get(s, "garmin_metrics"), "vo2max": ev["vo2max"]})
+    elif kind == "disconnected":
+        garmin.connector(current_user_id()).lost(str(ev.get("reason")))
+        notify(s, None, _("Garmin disconnected"), _("Reconnect Garmin in Settings to sync and send workouts to the watch."), "/#ajustes", "garmin")
+        return
+    else:
+        return  # from a newer connector
+    meta_set(s, "garmin_metrics", {**meta_get(s, "garmin_metrics"), "synced_at": dt.datetime.now().isoformat(timespec="seconds")})
+
+
+def _connector_activity(s: Session, ev: dict) -> None:
+    from .db import ActivityStream
+    from .integrations.history_import import make_streams
+
+    row = connector.activity_row(ev)
+    old = s.exec(select(Activity).where(Activity.external_id == row["external_id"])).first()
+    if old:  # an edit in Garmin, or a run that an earlier connection already brought with more detail
+        row = {**{k: v for k, v in old.data.items() if k not in ("analysis", "feedback")}, **row}
+    act = upsert_activity(s, row)
+    st = ev.get("streams") or {}
+    if st and not s.get(ActivityStream, act.id):
+        laps = connector.laps_from(st, ev.get("laps") or [])
+        s.add(ActivityStream(activity_id=act.id, data={**make_streams({k: list(v) for k, v in st.items()}), "laps": laps}))
+        s.commit()
+    if act.sport != "running":
+        return
+    if not old and act.date >= (dt.date.today() - dt.timedelta(days=1)).isoformat():
+        analyze_and_notify(s, act)
+    elif "analysis" not in act.data and s.get(ActivityStream, act.id):
+        try:
+            analyze_activity(s, act)
+        except Exception:  # noqa: BLE001 - best effort, as in analyze_recent
+            pass
+
+
+def connector_connected(s: Session) -> None:
+    """After authorizing: drop the old session and send the next days through the new connection."""
+    from .tenancy import current_user_id
+
+    uid = current_user_id()
+    today = dt.date.today()
+    old = garmin.session(uid) if (garmin.folder(uid) / "garmin_tokens.json").exists() else None
+    for pw in s.exec(select(PlannedWorkout).where(PlannedWorkout.date >= today.isoformat(), PlannedWorkout.garmin_workout_id.is_not(None))).all():
+        if old:  # or they would be twice on the watch
+            try:
+                old.delete_workout(pw.garmin_workout_id)
+            except Exception:  # noqa: BLE001 - already gone, or the session no longer works
+                pass
+        pw.garmin_workout_id = None
+        s.add(pw)
+    s.commit()
+    if old:
+        old.logout()
+    m = meta_get(s, "garmin_metrics")
+    if "race_predictions" in m:  # no longer updated: OpenRun's own take over
+        meta_set(s, "garmin_metrics", {k: v for k, v in m.items() if k != "race_predictions"})
+    if get_settings(s)["auto_push"]:
+        push_changed(s)
 
 
 def backup_db(keep: int = 14) -> dict | None:
@@ -2011,10 +2102,10 @@ def activity_detail(s: Session, activity_id: int, refresh: bool = False) -> dict
     if not act:
         raise ValueError(_("activity does not exist"))
     row = s.get(ActivityStream, activity_id)
-    if (row is None or refresh) and act.external_id.startswith("garmin:"):
+    if (row is None or refresh) and act.external_id.startswith("garmin:") and not garmin.live:
         streams = garmin.fetch_streams(act.external_id)
         row = row or ActivityStream(activity_id=activity_id)
-        row.data = streams
+        row.data = {**streams, **({"laps": row.data["laps"]} if (row.data or {}).get("laps") else {})}
         s.add(row)
         s.commit()
     st = row.data if row else {}
@@ -2026,7 +2117,7 @@ def activity_detail(s: Session, activity_id: int, refresh: bool = False) -> dict
         return round(sum(vals) / len(vals), 1) if vals else None
 
     return {"activity": {**{k: v for k, v in act.data.items() if k not in ("analysis",)}, "id": act.id, "date": act.date},
-            "has_streams": bool(st), "streams": {k: v for k, v in st.items() if k not in ("lat", "lon")},
+            "has_streams": bool(st), "streams": {k: v for k, v in st.items() if k not in ("lat", "lon", "laps")},
             "coords": coords, "splits": km_splits(st, units.split_m()),
             "dynamics": {"cadence": mean("cad"), "stride_cm": mean("stride"), "gct_ms": mean("gct"),
                          "vertical_osc_cm": mean("vo"), "power_w": mean("power")}}

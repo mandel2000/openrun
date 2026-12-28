@@ -45,6 +45,8 @@ OpenRun is configured with environment variables. Copy [`.env.example`](../.env.
 | `OPENRUN_DB` | `<data>/openrun.db` | SQLite database file. |
 | `OPENRUN_DATABASE_URL` | – | External database instead of SQLite, e.g. `postgresql+psycopg://user:pass@host:5432/openrun` (driver included). |
 | `OPENRUN_GARMIN_TOKENS` | `<data>/garmin` | Garmin session tokens. |
+| `OPENRUN_CONNECTOR_URL` | – | Internal address of a [connector service](connectors.md): users then connect on Garmin's own page. |
+| `OPENRUN_CONNECTOR_KEY` | – | Key shared with it, 32+ characters. |
 | `OPENRUN_SCHEDULER` | `1` | `0` disables the background scheduler (daily routine, intraday sync, backups). |
 | `OPENRUN_VAPID_SUB` | `mailto:openrun@users.noreply.github.com` | Contact sent to the browser push services. |
 | `TZ` | `Europe/Madrid` in the image | Time zone of the daily routine and dates. |

@@ -78,6 +78,8 @@ Para la app, sustituye `openrun.db` por el fichero restaurado (borra también `o
 
 ## Sesión de Garmin
 
+Si el servidor usa un [conector](../connectors.md) (`OPENRUN_CONNECTOR_URL` y `OPENRUN_CONNECTOR_KEY`), cada persona se conecta en la propia página de Garmin y esta sección no se aplica.
+
 Solo se guardan los tokens de la sesión, nunca la contraseña. En *Ajustes › Datos › Garmin Connect*:
 
 - **Desconectado**: no hay sesión guardada. Conecta con normalidad.

@@ -75,6 +75,19 @@ export function GarminCard({ onChange, onAuthChange = onChange, demo }: { onChan
       await load()
     } finally { setBusy(false); onAuthChange() }
   }
+  useEffect(() => { // back from Garmin's authorization page
+    const q = new URLSearchParams(window.location.search)
+    const ticket = q.get('garmin_ticket'), failed = q.get('garmin_error')
+    if (!ticket && !failed) return
+    window.history.replaceState(null, '', window.location.pathname + window.location.hash)
+    if (ticket) void Promise.resolve().then(() => go(async () => {
+      const r = await api.post<GStatus>('/api/garmin/confirm', { ticket })
+      setMsg({ tone: 'ok', text: t('Garmin connected. Your next workouts are on their way to your watch.') })
+      return { ...r, connector: true }
+    }))
+    else void Promise.resolve().then(() => setMsg(failed === 'denied' ? { tone: 'info', text: t('You did not authorize OpenRun on Garmin, so nothing was connected.') }
+      : { tone: 'bad', text: t('The authorization has expired. Start again from Connect with Garmin.') }))
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const recovery = st?.state === 'reconnect_required' || st?.state === 'unavailable'
   const label = st?.needs_mfa ? t('Verification code') : st?.connected ? t('Connected')
     : st?.state === 'reconnect_required' ? t('Reconnect required')
@@ -88,6 +101,41 @@ export function GarminCard({ onChange, onAuthChange = onChange, demo }: { onChan
         <p className="small text-2" style={{ marginTop: 10, marginBottom: 0 }}>{t('In your own install, sign in with your Garmin account to sync runs, sleep and HRV and send workouts to your watch.')}</p>
       </div>
     )
+  if (st?.connector) {
+    const NAMES = { activities: t('activities'), health: t('health data'), workouts: t('workouts to the watch') }
+    const start = async () => {
+      setBusy(true); setMsg(null)
+      try { window.location.href = (await api.post<{ url: string }>('/api/garmin/link', { consent })).url } catch (e) { setMsg({ tone: 'bad', text: (e as Error).message }); setBusy(false) }
+    }
+    const old = st.connected && !st.official
+    return (
+      <div className="card">
+        <ConnHead icon="watch" title="Garmin Connect" status={label} tone={st.connected ? 'good' : 'warn'} />
+        <div className="stack" style={{ marginTop: 12, gap: 12 }}>
+          {st.error && <Banner tone="bad">{st.error}</Banner>}
+          {msg && <Banner tone={msg.tone}>{msg.text}</Banner>}
+          {old && <Banner tone="info">{t('OpenRun now connects through Garmin\'s own page. Connect again to change over: your history stays.')}</Banner>}
+          {st.official && st.connected && <>
+            <p className="small text-2" style={{ margin: 0 }}>{t('New activities, sleep and HRV arrive by themselves a few minutes after your watch syncs with Garmin Connect.')} {t('Last data')}: {st.last_sync ? new Date(st.last_sync).toLocaleString(locale()) : t('none yet')}.</p>
+            {!!st.not_allowed?.length && <Banner tone="warn">{t('Switched off in your Garmin account: {list}. You can turn it on in Garmin Connect › Settings › Connected apps.', { list: st.not_allowed.map((k) => NAMES[k]).join(', ') })}</Banner>}
+            {!!st.workouts?.failed && !st.not_allowed?.includes('workouts') && <Banner tone="warn">{t('Garmin did not accept {n} workouts. They will be sent again tomorrow.', { n: st.workouts.failed })}</Banner>}
+          </>}
+          {(!st.connected || old) && st.state !== 'unavailable' && <>
+            <p className="small text-2" style={{ margin: 0 }}>{t('You sign in on Garmin\'s page and choose what to share. OpenRun never sees your password.')} {t('Only new data arrives: bring older activities with Import history, below.')}</p>
+            <label className="row small" style={{ gap: 8, flexWrap: 'nowrap', alignItems: 'flex-start', cursor: 'pointer' }}>
+              <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} style={{ marginTop: 3 }} />
+              <span>{t('I agree that OpenRun reads my activities and health data from Garmin and sends my planned workouts to Garmin Connect, where Garmin\'s privacy notice applies:')} <a href="https://www.garmin.com/privacy/connect" target="_blank" rel="noreferrer">garmin.com/privacy/connect</a></span>
+            </label>
+          </>}
+          <div className="row">
+            {(!st.connected || old) && st.state !== 'unavailable' && <button className="btn btn-primary" disabled={busy || !consent} onClick={start}>{busy ? t('Connecting…') : t('Connect with Garmin')}</button>}
+            {st.state === 'unavailable' && <button className="btn" disabled={busy} onClick={() => go(() => api.get<GStatus>('/api/garmin/status?retry=true'))}><Icon name="refresh" />{t('Retry')}</button>}
+            {(st.connected || recovery) && <button className="btn btn-ghost" disabled={busy} onClick={disconnect}>{t('Disconnect')}</button>}
+          </div>
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="card">
       <ConnHead icon="watch" title="Garmin Connect" status={st ? label : null} tone={st?.connected ? 'good' : 'warn'} />

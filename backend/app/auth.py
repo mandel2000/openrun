@@ -72,6 +72,9 @@ def check_config() -> None:
         raise RuntimeError(f"OPENRUN_PASSWORD must be at least {MIN_PUBLIC_PASSWORD} characters on a public server")
     if API_TOKEN and len(API_TOKEN) < 32:
         raise RuntimeError("OPENRUN_API_TOKEN must be at least 32 characters")
+    from .integrations import connector
+
+    connector.check_config()
 
 
 # ---------------------------------------------------------------- passwords

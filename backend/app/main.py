@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -20,7 +20,7 @@ from . import services as S
 from .ai import coach
 from .db import get_session, init_db
 from .i18n import _
-from .integrations import intervals, orycron, zepp
+from .integrations import connector, intervals, orycron, zepp
 from .integrations.garmin import auth_error_message, garmin, workout_to_garmin
 from .training import load
 from .training.vdot import RACE_DISTANCES_M, parse_time, race_predictions, training_paces, vdot_from_race
@@ -53,7 +53,7 @@ SECURITY_HEADERS = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "str
 @app.middleware("http")
 async def access_control(request: Request, call_next):
     path = request.url.path
-    public = path in ("/api/health",) or path.startswith("/api/auth")
+    public = path in ("/api/health", "/api/connector/events") or path.startswith("/api/auth")
     uid = auth.request_user(request) if path.startswith("/api/") else None
     ltok = i18n.set_request_lang(i18n.parse_accept_language(request.headers.get("accept-language")))
     if path.startswith("/api/") and not public and uid is None:
@@ -378,7 +378,7 @@ def users_list():
         used = {m.user_id: m.value.get("count", 0) for m in s.exec(select(Meta).where(Meta.key == "ai_usage").execution_options(all_users=True)).all()
                 if m.value.get("date") == today}
         return {"users": [{**_me(u.id), "created_at": u.created_at, "activities": counts.get(u.id, 0),
-                           "last_seen_at": u.last_seen_at, "garmin": (garmin.for_user(u.id).token_dir / "garmin_tokens.json").exists(),
+                           "last_seen_at": u.last_seen_at, "garmin": garmin.in_use(u.id),
                            "garmin_synced_at": syncs.get(u.id),
                            "ai_today": used.get(u.id, 0), "ai_limit": S.ai_limit(u.id), "ai_limit_custom": u.ai_daily_limit is not None}
                           for u in users],
@@ -1005,11 +1005,75 @@ class MfaIn(BaseModel):
 
 @app.get("/api/garmin/status")
 def garmin_status(retry: bool = False, s: Session = DB):
-    return {**garmin.status(retry), "last_sync": S.meta_get(s, "garmin_metrics").get("synced_at")}
+    # connector: this server connects through Garmin's own page (docs/connectors.md)
+    return {**garmin.status(retry), **({"connector": True} if connector.enabled() else {}), "last_sync": S.meta_get(s, "garmin_metrics").get("synced_at")}
+
+
+class GarminLink(BaseModel):
+    consent: bool = False
+
+
+@app.post("/api/garmin/link")
+def garmin_link(body: GarminLink, s: Session = DB):
+    if not connector.enabled():
+        raise HTTPException(404)
+    if not body.consent:
+        raise HTTPException(400, _("Please accept the exchange of data with Garmin"))
+    S.meta_set(s, "garmin_consent", {"at": dt.datetime.now().isoformat(timespec="seconds")})
+    try:
+        return {"url": garmin.connector(tenancy.current_user_id()).link()}
+    except connector.ConnectorError as e:
+        raise HTTPException(502, str(e)) from e
+
+
+class GarminTicket(BaseModel):
+    ticket: str = Field(min_length=10, max_length=200)
+
+
+@app.post("/api/garmin/confirm")
+def garmin_confirm(body: GarminTicket, tasks: BackgroundTasks):
+    if not connector.enabled():
+        raise HTTPException(404)
+    uid = tenancy.current_user_id()
+    try:
+        res = garmin.connector(uid).confirm(body.ticket)
+    except connector.ConnectorError as e:
+        raise HTTPException(400, str(e)) from e
+    tasks.add_task(_as_user, uid, S.connector_connected)
+    return res
+
+
+def _as_user(uid: int, fn, *args) -> None:
+    from .db import engine
+
+    with tenancy.as_user(uid), Session(engine) as s:
+        fn(s, *args)
+
+
+class ConnectorEvent(BaseModel):
+    user: str = Field(max_length=64)
+    event: dict[str, Any]
+
+
+@app.post("/api/connector/events")
+def connector_events(body: ConnectorEvent, request: Request):
+    """Data from the connector service, which signs in with the shared key. See docs/connectors.md for the answers."""
+    if not connector.authorized(request.headers.get("authorization", "")):
+        raise HTTPException(401)
+    uid = connector.user_of(body.user, garmin.folder)
+    if uid is None:
+        raise HTTPException(410, "unknown user")
+    try:
+        _as_user(uid, S.connector_event, body.event)
+    except (KeyError, TypeError, ValueError) as e:
+        raise HTTPException(422, "invalid event") from e
+    return {"ok": True}
 
 
 @app.post("/api/garmin/login")
 def garmin_login(body: GarminLogin, s: Session = DB):
+    if connector.enabled():
+        raise HTTPException(400, _("Use Connect with Garmin: this server doesn't ask for your Garmin password."))
     if not body.consent:
         raise HTTPException(400, _("Please accept the exchange of data with Garmin"))
     S.meta_set(s, "garmin_consent", {"at": dt.datetime.now().isoformat(timespec="seconds")})

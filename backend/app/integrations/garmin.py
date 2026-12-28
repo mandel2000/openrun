@@ -19,6 +19,7 @@ from typing import Any
 
 from ..i18n import _
 from ..training.vdot import fmt_pace
+from . import connector
 
 log = logging.getLogger(__name__)
 
@@ -176,6 +177,8 @@ def auth_error_message(error: BaseException) -> str:
 
 
 class GarminService:
+    live = False  # data has to be fetched (see connector.ConnectorService)
+
     def __init__(self, token_dir: Path = TOKEN_DIR) -> None:
         self.token_dir = token_dir
         self._client = None
@@ -522,14 +525,34 @@ class _PerUser:
         self._services: dict[int, GarminService] = {}
         self._lock = RLock()
 
-    def for_user(self, uid: int) -> GarminService:
+    @staticmethod
+    def folder(uid: int) -> Path:
+        return TOKEN_DIR if uid == 1 else TOKEN_DIR / "users" / str(uid)
+
+    def for_user(self, uid: int) -> GarminService | connector.ConnectorService:
+        """With a connector, everyone uses it; those with a saved session keep it until they connect again."""
+        if connector.enabled():
+            svc = self.connector(uid)
+            if svc.linked or not (self.folder(uid) / "garmin_tokens.json").exists():
+                return svc
+        return self.session(uid)
+
+    def connector(self, uid: int) -> connector.ConnectorService:
+        return connector.ConnectorService(uid, self.folder(uid))
+
+    def session(self, uid: int) -> GarminService:
         with self._lock:
             if uid not in self._services:
-                self._services[uid] = GarminService(TOKEN_DIR if uid == 1 else TOKEN_DIR / "users" / str(uid))
+                self._services[uid] = GarminService(self.folder(uid))
             return self._services[uid]
 
+    def in_use(self, uid: int) -> bool:
+        return self.connector(uid).linked or (self.folder(uid) / "garmin_tokens.json").exists()
+
     def forget(self, uid: int) -> None:
-        svc = self.for_user(uid)
+        if (link := self.connector(uid)).load():
+            link.forget()
+        svc = self.session(uid)
         with svc._auth_lock:
             if svc._client:  # a request still running must not write the tokens back
                 svc._client.client._tokenstore_path = None
