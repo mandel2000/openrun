@@ -4,6 +4,10 @@ All notable changes to OpenRun are documented here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-28
+
+Training plans reworked with published research, a server ready for many more people, stronger security, and a privacy policy with explicit consent.
+
 ### Upgrade notes
 - Set `OPENRUN_OPERATOR`, `OPENRUN_CONTACT` and `OPENRUN_HOSTING`: the new privacy policy shows them.
 - Everyone has to accept sending data to the AI provider once, in the Coach tab. Until then the daily and weekly comments are written without AI. Servers using Ollama don't ask.
@@ -18,14 +22,16 @@ All notable changes to OpenRun are documented here. The format follows [Keep a C
 - The watch model is shown next to activities when it is known.
 - "Garmin" is shown next to the data that comes from Garmin, in the app and in shared images, as its brand guidelines ask.
 
-### Fixed
+### Changed
 - Training plans reworked against published research ([docs/science.md](docs/science.md)). Plans already created don't change until you generate them again.
   - Long runs build toward a distance that suits the race (half: 16 km for beginners, 19–20 for the rest, a bit more in demanding mode) even on a modest weekly volume, always within the +10 % per run limit.
-  - The kilometres planned add up to the weekly target, with midweek runs that fit in a day.
-  - Threshold and goal-pace sessions grow through the plan, and 5K and 10K plans on few days include VO₂max work.
+  - The kilometres planned are closer to the weekly target, with midweek runs that fit in a day.
+  - Threshold and goal-pace work tends to grow through the plan, and 5K and 10K plans on few days include VO₂max work.
   - Demanding mode places fewer recovery weeks in short plans.
   - Race week keeps enough easy running, and never a hard or long run in the last two days (it could happen with some fixed running days).
   - A warning when there is no time to build a long enough long run.
+
+### Fixed
 - Creating a plan warns when its first week is far above what you really ran in the last 4 weeks.
 - Docker instructions no longer point to an image that cannot be downloaded: Docker Compose builds it from your checkout (upgrade with `git pull && docker compose up -d --build`; `OPENRUN_VERSION` is gone), and *Settings › Coach* shows how to build it for the MCP server.
 - The *Copy* button no longer covers the text in *Settings* on small screens.
@@ -153,7 +159,8 @@ First public release.
 - Installable web app with push notifications; drag and drop to move sessions.
 - Self-hosting: Docker image for amd64/arm64, Docker Compose, `.env` configuration, deep health check, daily database snapshots, uptime workflow with optional ntfy alerts.
 
-[Unreleased]: https://github.com/mandel2000/openrun/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/mandel2000/openrun/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/mandel2000/openrun/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/mandel2000/openrun/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/mandel2000/openrun/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/mandel2000/openrun/releases/tag/v0.1.0

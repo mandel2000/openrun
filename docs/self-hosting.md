@@ -50,7 +50,7 @@ cp .env.example .env    # set OPENRUN_PASSWORD (12+ characters)
 docker compose up -d    # http://localhost:8000
 ```
 
-The image is built on your machine from this checkout, so the first start takes a few minutes; there is no public image to download. It runs on amd64 and arm64. To stay on a release instead of the latest code, run `git checkout v0.3.0` first and start with `docker compose up -d --build`. `OPENRUN_PORT` changes the host port.
+The image is built on your machine from this checkout, so the first start takes a few minutes; there is no public image to download. It runs on amd64 and arm64. To stay on a release instead of the latest code, run `git checkout v0.4.0` first and start with `docker compose up -d --build`. `OPENRUN_PORT` changes the host port.
 
 Plain HTTP is fine on a trusted network. Anywhere else, put it behind HTTPS (next section): passwords and session cookies must not travel in clear text.
 
