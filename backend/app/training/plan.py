@@ -17,9 +17,10 @@ Principles (see docs/science.md for full references):
   running days, and a ceiling by goal and level (a 10K needs 13-16 km, not 20: Higdon's
   intermediate 10K peaks at 8 miles; 8-14 miles / 1.5-2 h in most 10K plans). Long runs with
   faster running are a bit shorter, and the distance alternates once it reaches the ceiling.
-  Half marathon on a low volume: the share grows up to ~46-48% so the long run builds toward 16 km
-  (Higdon's novice half: 10 miles; longer longest runs go with faster times and not with more
-  injuries, Fokkema et al. 2020).
+  Half marathon on a low volume: the share grows up to ~46-52% so the long run builds toward 16 km
+  for beginners and 19 km for the rest (Higdon's novice half peaks at 10 miles; his 4-day Novice 2
+  and both intermediate plans at 12, on 23-34 miles a week; longer longest runs go with faster times
+  and not with more injuries, Fokkema et al. 2020).
 - Easy days are not all equal: a shorter day after hard work, a medium-long run midweek
   (Pfitzinger), and the hard day moves between the valid weekdays from week to week. Less
   monotony at the same load (Foster 1998), always keeping hard days apart (Bowerman's hard/easy).
@@ -69,12 +70,13 @@ class EffortMode:
     deload: float  # volume of a recovery week vs the last loading one
     dose: float  # amount of hard work in each session
     long: float  # ceiling of the long run
+    deload_cost: float = 1.0  # how much each recovery week weighs: higher places only the needed ones
 
 
 EFFORTS: dict[str, EffortMode] = {
     "easy": EffortMode(0.9, 1.05, 0.85, 3, 0.75, 0.8, 0.9),
     "medium": EffortMode(1.0, 1.08, 1.0, 4, 0.75, 1.0, 1.0),
-    "demanding": EffortMode(1.0, 1.10, 1.15, 4, 0.8, 1.15, 1.1),
+    "demanding": EffortMode(1.0, 1.10, 1.15, 4, 0.8, 1.15, 1.1, 4.0),
 }
 
 PEAK_VOLUME_KM = {  # typical peak weekly volume by goal/level (Daniels, Pfitzinger, Hudson)
@@ -106,8 +108,9 @@ MIN_START_KM = {1: 5, 2: 8, 3: 12, 4: 16, 5: 20, 6: 25, 7: 30}
 LONG_SHARE = {1: 1.0, 2: 0.55, 3: 0.40, 4: 0.34, 5: 0.30, 6: 0.27, 7: 0.25}
 # Half marathon on a low weekly volume: the shares above would peak at ~10 km. The long run takes a
 # growing share of the week (never over the max) until it reaches the distance to build toward.
-HALF_LONG_TARGET_KM = 16
+HALF_LONG_TARGET_KM = {"beginner": 16, "intermediate": 19, "advanced": 19}
 HALF_LONG_SHARE_MAX = {3: 0.48, 4: 0.46, 5: 0.40, 6: 0.36, 7: 0.33}
+HALF_LONG_SHARE_EXTRA = 0.04  # past the first half: Higdon's 4-day plan reaches 52% of the week
 SPIKE_WINDOW = 4  # weeks: Frandsen compares with the longest run of the previous 30 days
 SESSION_SPIKE = 1.10  # max ratio vs the longest run so far (Frandsen 2025)
 
@@ -175,7 +178,7 @@ def _phase_split(n_weeks: int, goal: Goal) -> list[str]:
     return ["base"] * base_n + ["build"] * build_n + ["peak"] * peak_n + ["taper"] * taper_n
 
 
-def _recovery_weeks(phases: tuple[str, ...], every: int) -> set[int]:
+def _recovery_weeks(phases: tuple[str, ...], every: int, each: float = 1.0) -> set[int]:
     """Indexes of the recovery weeks: at most `every - 1` loading weeks in a row (`every` right
     before the taper), closing a phase when possible and leaving the specific weeks before the taper (a rest in itself) for work."""
     n = sum(1 for p in phases if p != "taper")
@@ -189,7 +192,7 @@ def _recovery_weeks(phases: tuple[str, ...], every: int) -> set[int]:
         options = [(2.0 if left == every else 0.0, ())] if left <= every - 1 or (taper and left == every) else []
         for load in range(1, min(every - 1, left - 1) + 1):
             i = start + load
-            cost = (every - 1 - load) ** 2 + (4.0 if load == 1 else 1.0)
+            cost = (every - 1 - load) ** 2 + (3.0 if load == 1 else 0.0) + each
             if start == 0 and load == 1:
                 cost += 20  # nothing to recover from yet
             if phases[i] == "peak":
@@ -212,7 +215,7 @@ def _volumes(req: PlanRequest, phases: list[str], peak: float, n_days: int) -> t
     if req.max_weekly_km:
         vol = min(vol, req.max_weekly_km)
     every = 3 if (req.age or 0) >= 50 or req.level == "beginner" else mode.deload_every
-    rest = _recovery_weeks(tuple(phases), every)
+    rest = _recovery_weeks(tuple(phases), every, mode.deload_cost)
     vols, recov = [], []
     taper_ix = 0
     last_load = vol
@@ -864,8 +867,14 @@ def _generate(req: PlanRequest) -> dict:
             style = "strides"  # in easy mode the long run is always relaxed
         want = vol * share
         if req.goal == "half" and n_days >= 3 and phase != "taper":
-            progress = min(1.0, (wi + 1) / max(1, n_weeks - len(TAPER["half"])))
-            want = max(want, min(HALF_LONG_TARGET_KM * mode.long, vol * (share + (HALF_LONG_SHARE_MAX[n_days] - share) * progress)))
+            novice = req.level == "beginner"
+            # beginners get there at the end; the rest a few weeks earlier, to repeat long runs near the top
+            progress = min(1.0, (wi + 1) / max(1, (n_weeks - len(TAPER["half"])) * (1 if novice or is_rec else 0.7)))
+            target = HALF_LONG_TARGET_KM[req.level] * mode.long
+            most = HALF_LONG_SHARE_MAX[n_days] + (0 if novice or is_rec else HALF_LONG_SHARE_EXTRA)
+            want = max(want, min(target, vol * (share + (most - share) * progress)))
+            if not is_rec and not novice and req.effort != "easy":  # don't start far below what they already run
+                want = max(want, min(target, vol * (share + most) / 2, max(longs[-SPIKE_WINDOW:])))
         ceiling = min(cap_km, long_cap_by_time)
         if style in ("surges", "progressive") or (want >= ceiling and wk_in_phase % 2 and n_days > 1):
             want *= 0.9  # long runs with faster running are shorter; at the ceiling, alternate longer and shorter

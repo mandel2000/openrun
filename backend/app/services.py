@@ -65,6 +65,12 @@ def active_plan(s: Session) -> Plan | None:
     return s.exec(select(Plan).where(Plan.active == True).order_by(Plan.id.desc())).first()  # noqa: E712
 
 
+def _recent_weekly_km(s: Session) -> float | None:
+    """Average of the last 4 weeks, or None without a single logged run (we can't tell)."""
+    runs = s.exec(select(Activity).where(Activity.sport == "running", Activity.date >= (dt.date.today() - dt.timedelta(days=28)).isoformat())).all()
+    return sum((r.data.get("distance_m") or 0) for r in runs) / 4000 if runs else None
+
+
 def create_plan(s: Session, params: dict) -> dict:
     a = get_athlete(s)
     p = dict(params)
@@ -92,6 +98,10 @@ def create_plan(s: Session, params: dict) -> dict:
         p["seed"] = uid * 100_003 + p["start_date"].toordinal()
     req = PlanRequest(**{k: v for k, v in p.items() if k in PlanRequest.__dataclass_fields__})
     summary = generate_plan(req)
+    actual = _recent_weekly_km(s)
+    if actual is not None and actual < 0.6 * req.current_weekly_km and (req.start_date - dt.date.today()).days <= 14:
+        summary["warnings"].append(_("You ran about {actual} km a week in the last 4 weeks and the plan starts at {km}: take the first two weeks easy, "
+                                     "or create it again with fewer weekly km.", actual=round(actual), km=round(summary["weeks"][0]["target_km"])))
     if not a.vdot or p.get("recent_race_distance"):
         update_athlete(s, vdot=round(resolve_vdot(req), 1), vdot_source="plan setup")
 

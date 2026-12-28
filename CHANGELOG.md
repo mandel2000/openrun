@@ -18,6 +18,9 @@ All notable changes to OpenRun are documented here. The format follows [Keep a C
 - "Garmin" is shown next to the data that comes from Garmin, in the app and in shared images, as its brand guidelines ask.
 
 ### Fixed
+- Half marathon plans for intermediate and advanced runners had short long runs: they now build toward 19 km (21 in demanding mode) instead of 16, within the same +10 % per run limit. Plans already created don't change until you generate them again.
+- Demanding mode placed more recovery weeks than needed in short plans, which kept the weekly volume low.
+- Creating a plan warns when its first week is far above what you really ran in the last 4 weeks.
 - Docker instructions no longer point to an image that cannot be downloaded: Docker Compose builds it from your checkout (upgrade with `git pull && docker compose up -d --build`; `OPENRUN_VERSION` is gone), and *Settings › Coach* shows how to build it for the MCP server.
 - The *Copy* button no longer covers the text in *Settings* on small screens.
 - The server could stop answering for 30 seconds or more when a few people opened the app at the same moment: checking the session blocked everything else while the database was busy.

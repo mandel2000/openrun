@@ -75,6 +75,22 @@ def test_half_long_run_builds_up_on_low_volume(days, km, longest, reach):
     assert max(longs) >= reach
 
 
+@pytest.mark.parametrize("effort,peak_long,over_40", [("medium", 17, 2), ("demanding", 19, 3)])
+def test_half_in_ten_weeks_reaches_a_real_long_run(effort, peak_long, over_40):
+    plan = generate_plan(PlanRequest(goal="half", start_date=dt.date(2026, 12, 28), race_date=dt.date(2027, 3, 7), run_days=[0, 2, 4, 5], long_run_day=5,
+                                     vdot=45, current_weekly_km=30, longest_recent_run_km=12, level="advanced", effort=effort, hills=False))
+    longest, longs = [12.0], []
+    for w in plan["weeks"][:-2]:
+        runs = [x["distance_km"] for x in w["workouts"]]
+        assert max(runs) <= max(longest[-4:]) * 1.1 + 0.06 and max(runs) <= 0.5 * sum(runs) and w["low_intensity_pct"] >= 70
+        longest.append(max(runs))
+        if not w["is_recovery"]:
+            longs.append(next(x["distance_km"] for x in w["workouts"] if x["type"] == "long"))
+    assert longs[0] >= 12 and longs == sorted(longs) and longs[-1] >= peak_long
+    assert sum(w["planned_km"] >= 40 for w in plan["weeks"][:-2]) >= over_40
+    assert sum(w["is_recovery"] for w in plan["weeks"]) == (1 if effort == "demanding" else 2)
+
+
 def test_race_date_alignment():
     plan = generate_plan(PlanRequest(goal="half", start_date=dt.date(2026, 11, 2), race_date=dt.date(2027, 2, 14),
                                      days_per_week=4, current_weekly_km=30))
