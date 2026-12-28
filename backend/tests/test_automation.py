@@ -180,8 +180,7 @@ def _fresh_users(monkeypatch, password):
         s.exec(delete(Invite))
         s.commit()
     monkeypatch.setattr(auth, "PASSWORD", password)
-    monkeypatch.setattr(auth.time, "sleep", lambda _: None)
-    monkeypatch.setattr(auth, "_fails", {})
+    monkeypatch.setattr(auth, "_fails", auth.Window())
     monkeypatch.setattr(auth, "_seen", {})
     auth.ensure_admin()
     return auth

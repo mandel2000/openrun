@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import logging
 import os
 import re
 import threading
@@ -17,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 from sqlmodel import Session
 
-from . import auth, demo, i18n, legal, offsite, scheduler, tenancy
+from . import auth, demo, i18n, legal, limits, offsite, safe_files, scheduler, tenancy
 from . import services as S
 from .ai import coach
 from .db import get_session, init_db
@@ -41,15 +42,37 @@ async def lifespan(_: FastAPI):
     stop.set()
 
 
-app = FastAPI(title="OpenRun", version=VERSION, lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
-                   allow_methods=["*"], allow_headers=["*"])
+# the interactive API pages are for development: a public server doesn't publish its list of endpoints
+app = FastAPI(title="OpenRun", version=VERSION, lifespan=lifespan,
+              **({} if auth.TRUST_LOCAL else {"docs_url": None, "redoc_url": None, "openapi_url": None}))
+if auth.TRUST_LOCAL:
+    app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+                       allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(limits.BodyLimit)
 DB = Depends(get_session)
+log = logging.getLogger("openrun")
+
+
+@app.exception_handler(auth.Busy)
+async def busy(_request: Request, _e: auth.Busy):
+    return _refuse(429, _("Too many requests. Wait a little and try again."), **{"Retry-After": "5"})
 
 
 # ---------------------------------------------------------------- access control (see app/auth.py)
 
-SECURITY_HEADERS = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin", "X-Frame-Options": "DENY"}
+# Only our own code runs in the page and it can only talk to this server and the map tiles, so a script
+# that got in through some text could not run nor send anything out.
+_TILES = "https://tile.openstreetmap.org"
+CSP = "; ".join(("default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", f"img-src 'self' data: blob: {_TILES}",
+                 f"connect-src 'self' {_TILES}", "font-src 'self' data:", "object-src 'none'", "base-uri 'none'", "form-action 'self'",
+                 "frame-ancestors 'none'"))
+SECURITY_HEADERS = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin", "X-Frame-Options": "DENY",
+                    "Content-Security-Policy": CSP, "Cross-Origin-Opener-Policy": "same-origin",
+                    "Permissions-Policy": "camera=(), microphone=(), payment=(), usb=(), geolocation=(self), bluetooth=(self)"}
+
+
+def _refuse(status: int, detail: str, **headers: str) -> JSONResponse:
+    return JSONResponse({"detail": detail}, status_code=status, headers={**SECURITY_HEADERS, "Cache-Control": "no-store", **headers})
 
 
 def _identify(request: Request) -> tuple[int | None, bool]:
@@ -63,6 +86,14 @@ def _identify(request: Request) -> tuple[int | None, bool]:
     return uid, False
 
 
+def _over_limit(request: Request, uid: int | None) -> bool:
+    if auth.TRUST_LOCAL:
+        return False
+    shared = uid is None or demo.is_demo_known(uid)  # visitors of the demo share the account, not the limit
+    who = f"ip {limits.network(auth.client_ip(request))}" if shared else f"user {uid}"
+    return limits.exceeded(request.method, request.url.path, who, uid is not None)
+
+
 @app.middleware("http")
 async def access_control(request: Request, call_next):
     path = request.url.path
@@ -71,14 +102,18 @@ async def access_control(request: Request, call_next):
     # that have to finish to free a connection.
     uid, demo_blocked = await run_in_threadpool(_identify, request) if path.startswith("/api/") and path != "/api/health" else (None, False)
     ltok = i18n.set_request_lang(i18n.parse_accept_language(request.headers.get("accept-language")))
-    if path.startswith("/api/") and not public and uid is None:
-        resp = JSONResponse({"detail": _("Please sign in")}, status_code=401, headers=SECURITY_HEADERS)
+    refused = None
+    if path.startswith("/api/") and auth.foreign(request):
+        refused = _refuse(403, _("This request comes from another site"))
+    elif path.startswith("/api/") and path not in ("/api/health", "/api/connector/events") and _over_limit(request, uid):
+        refused = _refuse(429, _("Too many requests. Wait a little and try again."), **{"Retry-After": "30"})
+    elif path.startswith("/api/") and not public and uid is None:
+        refused = _refuse(401, _("Please sign in"))
+    elif demo_blocked:
+        refused = _refuse(403, _("Not available in the demo"))
+    if refused:
         i18n.reset_request_lang(ltok)
-        return resp
-    if demo_blocked:
-        resp = JSONResponse({"detail": _("Not available in the demo")}, status_code=403, headers=SECURITY_HEADERS)
-        i18n.reset_request_lang(ltok)
-        return resp
+        return refused
     tok = tenancy.set_user(uid)
     try:
         resp = await call_next(request)
@@ -87,6 +122,8 @@ async def access_control(request: Request, call_next):
         i18n.reset_request_lang(ltok)
     if uid is not None and request.method != "GET" and resp.status_code < 400:
         await run_in_threadpool(intervals.nudge, uid, path)
+    if path.startswith("/api/"):  # health data: no copies in shared caches or on disk
+        resp.headers.setdefault("Cache-Control", "no-store")
     for k, v in SECURITY_HEADERS.items():
         resp.headers.setdefault(k, v)
     if auth.is_https(request):
@@ -153,7 +190,8 @@ def _deep_health():
         with engine.connect() as c:
             c.execute(text("SELECT 1"))
     except Exception as e:  # noqa: BLE001
-        problems.append(f"db: {e}")
+        log.error("health: database: %s", e)
+        problems.append("db")  # anyone can read this page: the details go to the log
     st = scheduler.STATE
     if st["running"]:
         ref = st["last_tick"] or st.get("started")
@@ -161,7 +199,7 @@ def _deep_health():
         if age > max(600, 10 * st.get("interval_s", 60)):
             problems.append(f"scheduler stalled ({int(age)} s without running)")
     if st.get("backup_error"):
-        problems.append(f"backup: {st['backup_error']}")
+        problems.append("backup")
     body = {"ok": not problems, "version": VERSION, "problems": problems, "scheduler": {k: st.get(k) for k in ("running", "last_tick", "last_backup")}}
     return body if not problems else JSONResponse(body, status_code=503)
 
@@ -207,6 +245,13 @@ def auth_login(body: LoginIn, request: Request):
     if not user:
         raise HTTPException(429 if err == auth.too_many_attempts() else 401, err)
     return _with_session(user, request, {"authed": True, "user": _me(user.id)})
+
+
+@app.post("/api/account/sign-out-everywhere")
+def account_sign_out_everywhere(request: Request):
+    """Close the session on every device except this one."""
+    uid = tenancy.current_user_id()
+    return _with_session(auth.sign_out_everywhere(uid), request, {"ok": True})
 
 
 @app.post("/api/auth/logout")
@@ -256,7 +301,7 @@ def auth_register(body: RegisterIn, request: Request):
     username = body.username.strip().lower()
     if not USERNAME_RE.match(username):
         raise HTTPException(400, _("Username: 3-30 characters (lowercase letters, digits, dot, hyphen)"))
-    if problem := auth.password_problem(body.password):
+    if problem := auth.password_problem(body.password, username):
         raise HTTPException(400, problem)
     if auth.find_user(username):
         raise HTTPException(409, _("That username already exists"))
@@ -297,19 +342,21 @@ def reset_password(body: ResetIn, request: Request):
     inv, err = auth.check_invite(request, body.code, kind="reset")
     if not inv:
         raise HTTPException(403, err)
-    if problem := auth.password_problem(body.password):
-        raise HTTPException(400, problem)
     with _S(engine) as s:
         u = s.get(User, inv.reset_user)
         if not u:
             raise HTTPException(404, _("Invalid or expired link"))
-        u.password_hash = auth.hash_password(body.password)
+        if problem := auth.password_problem(body.password, u.username):
+            raise HTTPException(400, problem)
+        auth.set_password(u, body.password)
+        u.api_token_hash = None  # whoever had the old password may have made one
         s.add(u)
         row = s.get(Invite, inv.code)
         row.used_by = u.id
         s.add(row)
         s.commit()
         s.refresh(u)
+        auth.tell_owner(u.id, _("Your password was changed with a reset link."))
         return _with_session(u, request, {"authed": True, "user": _me(u.id)})
 
 
@@ -340,7 +387,10 @@ def account_get(s: Session = DB):
 @app.post("/api/account/token")
 def account_token_new():
     """Personal API token for the MCP server (Claude Desktop, Gemini CLI…). Shown once."""
-    return {"token": auth.new_personal_token(tenancy.current_user_id())}
+    uid = tenancy.current_user_id()
+    token = auth.new_personal_token(uid)
+    auth.tell_owner(uid, _("A new personal token was created: it gives access to your data."))
+    return {"token": token}
 
 
 @app.delete("/api/account/token")
@@ -373,12 +423,14 @@ def account_put(body: AccountIn, request: Request):
         if body.new_password:
             if u.password_hash and not auth.verify_password(body.current_password or "", u.password_hash):
                 raise HTTPException(400, _("The current password is not correct"))
-            if problem := auth.password_problem(body.new_password):
+            if problem := auth.password_problem(body.new_password, u.username):
                 raise HTTPException(400, problem)
-            u.password_hash = auth.hash_password(body.new_password)
+            auth.set_password(u, body.new_password)
         s.add(u)
         s.commit()
         s.refresh(u)
+        if body.new_password:
+            auth.tell_owner(uid, _("Your password was changed."))
         # a new password invalidates old sessions: hand this device a fresh one
         return _with_session(u, request, _me(uid)) if body.new_password else _me(uid)
 
@@ -1212,8 +1264,8 @@ def garmin_push(body: PushIn, s: Session = DB):
 
 
 @app.post("/api/wellness/import")
-async def wellness_import(file: UploadFile = File(...), s: Session = DB):
-    rows = zepp.parse_upload(file.filename or "", await file.read())
+def wellness_import(file: UploadFile = File(...), s: Session = DB):
+    rows = _val(lambda: zepp.parse_upload(file.filename or "", file.file.read()))
     for r in rows:
         S.upsert_wellness(s, r)
     return {"imported_days": len(rows), "sample": rows[-3:]}
@@ -1355,12 +1407,14 @@ def recalibrate(body: RecalIn, s: Session = DB):
 
 
 @app.post("/api/import/history")
-async def import_history(files: list[UploadFile] = File(...)):
+def import_history(files: list[UploadFile] = File(...)):
     """Strava bulk export (.zip), Garmin export (.zip) or loose .fit/.gpx/.tcx(.gz) files.
     Uploads are spooled to temp files (exports can be GBs) and processed in the background."""
     import shutil
     import tempfile
 
+    if S.import_running():
+        raise HTTPException(409, _("An import is already running. Wait until it finishes."))
     saved: list[tuple[str, str]] = []
     for f in files:
         name = f.filename or "upload"
@@ -1480,11 +1534,14 @@ def race_strategy_save(rid: int, body: StrategyIn, s: Session = DB):
 
 
 @app.post("/api/races/{rid}/course")
-async def race_course_upload(rid: int, file: UploadFile = File(...), s: Session = DB):
-    content = await file.read(8_000_001)
-    if len(content) > 8_000_000:
+def race_course_upload(rid: int, file: UploadFile = File(...), s: Session = DB):
+    content = file.file.read(MAX_COURSE + 1)
+    if len(content) > MAX_COURSE:
         raise HTTPException(413, _("File too large (max. 8 MB)"))
     return _val(lambda: S.set_race_course(s, rid, file.filename or "recorrido.gpx", _unzip_track(content)))
+
+
+MAX_COURSE = 8_000_000
 
 
 class CourseUrlIn(BaseModel):
@@ -1493,48 +1550,17 @@ class CourseUrlIn(BaseModel):
 
 def _unzip_track(content: bytes) -> bytes:
     if content[:2] == b"PK":  # organisers often ship the GPX zipped
-        import io
-        import zipfile
-        with zipfile.ZipFile(io.BytesIO(content)) as z:
-            name = next((n for n in z.namelist() if n.lower().endswith((".gpx", ".tcx", ".kml"))), None)
-            if not name:
+        with safe_files.open_zip(content) as z:
+            info = next((i for i in z.infolist() if i.filename.lower().endswith((".gpx", ".tcx", ".kml"))), None)
+            if not info:
                 raise HTTPException(400, _("The zip has no GPX, TCX or KML file"))
-            return z.read(name)
+            return safe_files.read_member(z, info, 4 * MAX_COURSE)
     return content
-
-
-def _public_https(url: str) -> None:
-    """Only fetch https URLs on public addresses (no SSRF into the server's network)."""
-    import ipaddress
-    import socket
-    from urllib.parse import urlparse
-
-    u = urlparse(url)
-    if u.scheme != "https" or not u.hostname:
-        raise HTTPException(400, _("The URL must start with https://"))
-    try:
-        addrs = {ai[4][0] for ai in socket.getaddrinfo(u.hostname, 443)}
-    except OSError as e:
-        raise HTTPException(400, _("Cannot find {host}", host=u.hostname)) from e
-    if any(not ipaddress.ip_address(a.split("%")[0]).is_global for a in addrs):
-        raise HTTPException(400, _("Address not allowed"))
 
 
 @app.post("/api/races/{rid}/course/url")
 def race_course_url(rid: int, body: CourseUrlIn, s: Session = DB):
-    import httpx
-
-    _public_https(body.url)
-    try:
-        with httpx.stream("GET", body.url, timeout=20, follow_redirects=False) as resp:
-            resp.raise_for_status()
-            content = b""
-            for chunk in resp.iter_bytes():
-                content += chunk
-                if len(content) > 8_000_000:
-                    raise HTTPException(413, _("File too large (max. 8 MB)"))
-    except httpx.HTTPError as e:
-        raise HTTPException(400, _("Could not download: {e}", e=e)) from e
+    content = _val(lambda: safe_files.download(body.url, MAX_COURSE))
     name = body.url.rsplit("/", 1)[-1].split("?")[0] or "recorrido.gpx"
     return _val(lambda: S.set_race_course(s, rid, name, _unzip_track(content)))
 

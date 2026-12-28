@@ -71,6 +71,7 @@ def privacy() -> tuple[str, list[tuple[str, list[str]]]]:
             _("Health data: sleep, resting heart rate, HRV, and the pain, effort and how-you-feel notes you write."),
             _("Your chat with the AI coach."),
             _("Session tokens of the services you connect. Your Garmin password is never stored."),
+            _("Technical log: the address (IP) and page of each request and the sign-ins, only to detect faults and attacks. It is overwritten as it fills up."),
         ]),
         (_("What it is used for"), [
             _("Only to build and adapt your training plan and show you your progress. The legal basis is your consent, which you give when you create the account and when you connect each service, and can withdraw at any time."),

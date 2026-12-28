@@ -992,4 +992,7 @@ export const es: Record<string, string> = {
   'You sign in on Garmin\'s page and choose what to share. OpenRun never sees your password.': 'Inicias sesión en la página de Garmin y eliges qué compartir. OpenRun nunca ve tu contraseña.',
   'Only new data arrives: bring older activities with Import history, below.': 'Solo llegan datos nuevos: trae tus actividades anteriores con Importar historial.',
   'Connect with Garmin': 'Conectar con Garmin',
+  'Every other phone, tablet and computer will have to sign in again. Continue?': 'Los demás móviles, tabletas y ordenadores tendrán que volver a iniciar sesión. ¿Continuar?',
+  'Signed out on your other devices.': 'Sesión cerrada en tus otros dispositivos.',
+  'Sign out on my other devices': 'Cerrar sesión en mis otros dispositivos',
 }

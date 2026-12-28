@@ -30,6 +30,17 @@ All notable changes to OpenRun are documented here. The format follows [Keep a C
 - One database backup per day instead of one per minute while routines run; copies never fill the disk and an interrupted one is never kept as good.
 - GPS series take about a quarter of the space.
 
+### Security
+- Sign-in: wrong passwords are also counted per account, so guessing from thousands of addresses doesn't work; easy passwords are refused; the answer no longer reveals whether a username exists; hashes use stronger settings and are renewed on the next sign-in. A flood of sign-ins no longer slows down everyone else.
+- *Settings › Your account › Sign out on my other devices*, and a notification when your password changes or a personal token is created. A reset link also cancels the personal token.
+- Limits on requests per user and on upload sizes, with a new `OPENRUN_MAX_UPLOAD_MB`.
+- Small archives that unpack into gigabytes are refused instead of taking the server down.
+- Changes requested by other web pages are refused, a page can no longer pose as this computer to get in without a password when OpenRun runs at home, and a strict Content-Security-Policy is sent.
+- Downloading a course by URL connects to the address that was checked.
+- The client address is now the last one in `X-Forwarded-For`: it could be made up behind some proxies. If you have two proxies in front, everyone shares one limit.
+- The API documentation pages are off on public servers, and `/api/health?deep=1` no longer shows error details.
+- Dependencies and code are checked for vulnerabilities on every change and every week.
+
 ## [0.3.0] - 2026-12-25
 
 A new plan generator with three effort modes, pain and effort tracking, cross-training, images to share and a much clearer app on the phone. The Garmin connection is quieter, tidier and more reliable.

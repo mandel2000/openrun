@@ -179,10 +179,18 @@ Stop the app, replace `openrun.db` with the restored file (and delete `openrun.d
 ## Security
 
 - The whole API requires a session (username and password) or an API token; only `/api/health`, login, invitation sign-up and password-reset links are public.
-- Passwords are hashed with scrypt. Sessions are HMAC-signed, expire after 90 days and are bound to the password: changing it signs out every other device.
+- Passwords are hashed with scrypt (OWASP's settings) and the usual easy ones are refused. Sessions are HMAC-signed and expire after 90 days. Changing the password or *Settings › Your account › Sign out on my other devices* ends all the others; a reset link also cancels the personal token.
+- The owner gets a push notification when the password changes or a personal token is created.
 - Personal API tokens are random 256-bit values stored as SHA-256 hashes; regenerating or revoking one invalidates the old one.
-- At most 10 failed attempts (login, invitation or reset codes) per real client IP every 10 minutes. Invitation and reset codes can't be used for each other.
-- Importing a course by URL only fetches `https://` from public addresses, at most 8 MB. Push notifications are only sent to the Google, Mozilla, Apple and Microsoft push services.
+- At most 10 failed attempts (login, invitation or reset codes) per client address, and 50 per account from all addresses, every 10 minutes. While an account is locked, devices that are already signed in keep working. The client address is the last one in `X-Forwarded-For`, so there must be exactly one proxy in front.
+- On a public server (`OPENRUN_TRUST_LOCAL=0`) every user has a limit of 600 requests per minute, lower for costly ones (imports, exports, new plans), and bodies are limited to 10 MB (`OPENRUN_MAX_UPLOAD_MB` for history imports). The interactive API pages are off.
+- Changes requested by pages of other sites are refused, and a strict Content-Security-Policy only lets the app's own code run.
+- Uploaded archives are read with limits, so a small file can't unpack into gigabytes.
+- Invitation and reset codes can't be used for each other.
+- Importing a course by URL only fetches `https://` from public addresses, at most 8 MB, and connects to the same address it checked. Push notifications are only sent to the Google, Mozilla, Apple and Microsoft push services.
 - `Secure` + `HttpOnly` cookies, HSTS and anti-clickjacking headers.
+- Sign-ins, failures and account changes are logged by `openrun.security`, with the address.
+
+On the server itself: allow SSH only with keys, open only the ports you use (Docker publishes its ports past `ufw`, so use your provider's firewall), install security updates and restart when they ask for it, and keep encrypted copies somewhere else ([off-site copies](#off-site-copies-backblaze-b2)).
 
 Found a vulnerability? See [SECURITY.md](../SECURITY.md).

@@ -66,6 +66,7 @@ class User(SQLModel, table=True):
     units: str | None = None  # "metric" | "imperial"; None = metric (see app/units.py)
     is_demo: bool | None = None  # shared demo account (app/demo.py): read-mostly, rebuilt daily
     privacy_accepted_at: str | None = None  # when the user accepted the privacy notice (registration)
+    session_salt: str | None = None  # signs the sessions with the password hash; a new one signs every device out
     last_seen_at: str | None = None  # last authenticated request (minute precision), for the admin panel
 
 

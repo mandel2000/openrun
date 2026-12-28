@@ -13,16 +13,17 @@ from __future__ import annotations
 
 import csv
 import datetime as dt
-import gzip
 import hashlib
 import io
 import math
 import re
+import shutil
+import tempfile
 import xml.etree.ElementTree as ET
-import zipfile
 from collections.abc import Callable, Iterator
 
 from ..i18n import _
+from ..safe_files import UnsafeFile, gunzip, open_zip
 
 EFFORT_DISTANCES = (1000, 1609, 5000, 10000, 21097, 42195)
 MAX_FILE_BYTES = 64 * 1024 * 1024  # per decompressed member; guards against zip bombs
@@ -288,7 +289,7 @@ def parse_tcx(data: bytes) -> dict | None:
 def parse_file(name: str, data: bytes) -> dict | None:
     low = name.lower()
     if low.endswith(".gz"):
-        data = gzip.decompress(data)
+        data = gunzip(data, MAX_FILE_BYTES)
         low = low[:-3]
     if len(data) > MAX_FILE_BYTES:
         raise ValueError(_("file too large"))
@@ -380,12 +381,17 @@ def parse_strava_csv(text: str) -> list[dict]:
 def iter_archive(source, depth: int = 0) -> Iterator[tuple[str, Callable[[], bytes]]]:
     """Yield (name, loader) for every member; nested zips (Garmin exports) are opened lazily.
     `source` is a path or bytes. Members are read only when their loader is called."""
-    z = zipfile.ZipFile(source if isinstance(source, str) else io.BytesIO(source))
+    z = open_zip(source)
+    if sum(i.file_size for i in z.infolist() if i.filename.lower().endswith(".zip")) > MAX_FILE_BYTES * 16:
+        raise UnsafeFile(_("file too large"))
     for info in z.infolist():
         if info.is_dir() or info.file_size > MAX_FILE_BYTES * 8:
             continue
         if info.filename.lower().endswith(".zip") and depth < 2:
-            yield from iter_archive(z.read(info), depth + 1)
+            inner = tempfile.TemporaryFile()  # on disk: these can be hundreds of MB
+            with z.open(info) as src:
+                shutil.copyfileobj(src, inner, 1024 * 1024)
+            yield from iter_archive(inner, depth + 1)
         elif info.file_size <= MAX_FILE_BYTES:
             yield info.filename, (lambda z=z, info=info: z.read(info))
 

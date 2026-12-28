@@ -36,7 +36,7 @@ CENTER = (40.4153, -3.6845)  # a park loop; any city works
 HR_BY_ZONE = {"recovery": 132, "easy": 140, "long": 143, "marathon": 155, "half": 160, "threshold": 166,
               "ten_k": 170, "five_k": 174, "interval": 176, "repetition": 178}
 # Non-GET requests a demo session may not make: Garmin, AI chat, account, uploads, notifications.
-BLOCKED = ("/api/garmin", "/api/intervals", "/api/chat", "/api/account/token", "/api/push", "/api/import", "/api/wellness/import",
+BLOCKED = ("/api/garmin", "/api/intervals", "/api/chat", "/api/account/token", "/api/account/sign-out-everywhere", "/api/push", "/api/import", "/api/wellness/import",
            "/api/users", "/api/athlete/race-result")
 _ids: set[int] = set()
 
@@ -52,6 +52,11 @@ def is_demo(uid: int | None) -> bool:
         with Session(engine) as s:
             _ids.update(u.id for u in s.exec(select(User).where(User.is_demo == True)).all())  # noqa: E712
             _ids.add(0)  # loaded marker
+    return uid in _ids
+
+
+def is_demo_known(uid: int) -> bool:
+    """Like is_demo, without touching the database (it is loaded once a request has been checked)."""
     return uid in _ids
 
 

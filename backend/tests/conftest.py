@@ -8,7 +8,9 @@ import pytest
 _tmp = tempfile.mkdtemp()
 os.environ.update(OPENRUN_DB=os.path.join(_tmp, "tests.db"), OPENRUN_DATA=_tmp, OPENRUN_GARMIN_TOKENS=os.path.join(_tmp, "garmin"))
 
-from app import tenancy  # noqa: E402
+from app import auth, tenancy  # noqa: E402
+
+auth.LOCAL_NAMES.add("testserver")  # the name TestClient uses
 
 tenancy.set_user(1)
 
