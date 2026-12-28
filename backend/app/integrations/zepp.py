@@ -14,8 +14,10 @@ from __future__ import annotations
 import csv
 import io
 import statistics
-import zipfile
 from collections import defaultdict
+
+from ..i18n import _
+from ..safe_files import MB, UnsafeFile, open_zip, read_member
 
 
 def _norm(h: str) -> str:
@@ -92,10 +94,12 @@ def parse_csv(text: str) -> list[dict]:
 def parse_upload(filename: str, content: bytes) -> list[dict]:
     if filename.lower().endswith(".zip"):
         merged: dict[str, dict] = {}
-        with zipfile.ZipFile(io.BytesIO(content)) as z:
-            for name in z.namelist():
-                if name.lower().endswith(".csv"):
-                    for r in parse_csv(z.read(name).decode("utf-8-sig", errors="replace")):
-                        merged.setdefault(r["date"], {}).update(r)
+        with open_zip(content) as z:
+            files = [i for i in z.infolist() if i.filename.lower().endswith(".csv")]
+            if sum(i.file_size for i in files) > 200 * MB:
+                raise UnsafeFile(_("file too large"))
+            for info in files:
+                for r in parse_csv(read_member(z, info, 60 * MB).decode("utf-8-sig", errors="replace")):
+                    merged.setdefault(r["date"], {}).update(r)
         return [merged[d] for d in sorted(merged)]
     return parse_csv(content.decode("utf-8-sig", errors="replace"))

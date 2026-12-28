@@ -33,7 +33,10 @@ def _haversine(a: tuple[float, float], b: tuple[float, float]) -> float:
 
 def parse_track(filename: str, content: bytes) -> list[tuple[float, float, float | None]]:
     """(lat, lon, ele) points from GPX (trk/rte), TCX or KML LineString."""
-    root = ET.fromstring(content)
+    try:
+        root = ET.fromstring(content)  # expat stops entities that expand without limit and never opens external ones
+    except ET.ParseError as e:
+        raise ValueError(_("The file is damaged")) from e
     pts: list[tuple[float, float, float | None]] = []
     for el in root.iter():
         tag = el.tag.rsplit("}", 1)[-1]

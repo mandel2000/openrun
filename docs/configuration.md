@@ -57,6 +57,7 @@ OpenRun is configured with environment variables. Copy [`.env.example`](../.env.
 
 | Variable | Default | Description |
 |---|---|---|
+| `OPENRUN_MAX_UPLOAD_MB` | `1024` | Largest history import (Strava or Garmin export), in MB. |
 | `OPENRUN_HOST` | `127.0.0.1` | `0.0.0.0` makes the app reachable from other devices; then a password/PIN is required. |
 
 ## MCP server (`python -m app.mcp_server`)

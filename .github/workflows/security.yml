@@ -1,0 +1,49 @@
+name: Security
+
+# Known vulnerabilities in the dependencies and a static analysis of the code, on every pull request
+# and every Monday (new ones are published for code that hasn't changed).
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Python packages
+        working-directory: backend
+        run: |
+          uv export --frozen --no-dev --no-emit-project -q > /tmp/requirements.txt
+          uvx pip-audit --disable-pip --require-hashes -r /tmp/requirements.txt
+      - name: npm packages that reach the browser
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=moderate
+
+  code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, javascript-typescript, actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          config: |
+            paths-ignore: [backend/tests]
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4

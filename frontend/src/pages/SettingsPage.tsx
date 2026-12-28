@@ -867,6 +867,11 @@ function AccountCard({ me, onMe }: { me: Me; onMe: () => void }) {
         </div>
       </form>
       </details>
+      <button type="button" className="btn btn-ghost btn-sm" style={{ alignSelf: 'flex-start' }} onClick={async () => {
+        if (!confirm(t('Every other phone, tablet and computer will have to sign in again. Continue?'))) return
+        setMsg(null)
+        try { await api.post('/api/account/sign-out-everywhere'); setMsg({ tone: 'ok', text: t('Signed out on your other devices.') }) } catch (e) { setMsg({ tone: 'bad', text: (e as Error).message }) }
+      }}>{t('Sign out on my other devices')}</button>
       </>)}
       {msg && <Banner tone={msg.tone}>{msg.text}</Banner>}
       <hr style={{ margin: '4px 0' }} />

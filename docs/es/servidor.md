@@ -133,11 +133,13 @@ La versión instalada aparece al final de *Ajustes* y en `GET /api/health`. Los 
 ## Seguridad
 
 - Toda la API pide sesión (usuario y contraseña) o el API token; solo `/api/health`, el login y el registro con invitación son públicos.
-- Contraseñas guardadas con scrypt. Sesiones firmadas que caducan a los 90 días; cambiar la contraseña cierra las sesiones de esa cuenta.
-- Máximo 10 intentos fallidos (login o códigos de invitación) por IP real cada 10 minutos.
+- Contraseñas guardadas con scrypt; se rechazan las más fáciles. Sesiones firmadas que caducan a los 90 días. Cambiar la contraseña, o *Ajustes › Tu cuenta › Cerrar sesión en mis otros dispositivos*, cierra las demás.
+- Máximo 10 intentos fallidos (login o códigos) por dirección y 50 por cuenta cada 10 minutos. La dirección es la última de `X-Forwarded-For`: tiene que haber un solo proxy delante.
+- En un servidor público cada usuario tiene un límite de peticiones y de tamaño de subida (`OPENRUN_MAX_UPLOAD_MB` para importar historial).
+- Se rechazan los cambios pedidos desde otras webs y los archivos comprimidos que se expanden sin medida.
 - Importar un GPX por URL solo descarga `https://` de direcciones públicas (nada de la red interna) y como mucho 8 MB. Las notificaciones solo se envían a los servicios push de Google, Mozilla, Apple y Microsoft.
-- Máximo 10 intentos fallidos por IP real cada 10 minutos.
-- Cookie `Secure` + `HttpOnly`, HSTS y cabeceras anti-clickjacking.
+- Cookie `Secure` + `HttpOnly`, HSTS, Content-Security-Policy estricta y cabeceras anti-clickjacking.
+- En el propio servidor: SSH solo con claves, cortafuegos del proveedor (Docker se salta `ufw`), actualizaciones de seguridad con reinicio cuando lo pidan y copias cifradas fuera.
 
 ## Base de datos: ¿SQLite o Postgres?
 

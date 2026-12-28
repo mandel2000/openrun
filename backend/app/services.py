@@ -6,6 +6,7 @@ import datetime as dt
 import json
 import math
 import os
+import threading
 from collections import defaultdict
 
 from sqlmodel import Session, select
@@ -1286,6 +1287,12 @@ def delete_race(s: Session, race_id: int) -> None:
 # ---------------------------------------------------------------- history import (Strava export / FIT / GPX / TCX)
 
 IMPORT_JOBS: dict[str, dict] = {}
+_importing = threading.BoundedSemaphore(1)  # one at a time in the whole server; the rest wait their turn
+
+
+def import_running() -> bool:
+    from .tenancy import current_user_id
+    return any(j["user_id"] == current_user_id() and j["state"] == "running" for j in list(IMPORT_JOBS.values()))
 
 
 def _is_duplicate(index: list[tuple[dt.date, float, float]], a: dict) -> bool:
@@ -1336,7 +1343,6 @@ def import_history(s: Session, files: list[tuple[str, object]], progress=None) -
 def start_import_job(files: list[tuple[str, str]], cleanup: list[str]) -> str:
     """Run import_history in a background thread; files are (original name, temp path)."""
     import os
-    import threading
     import uuid
 
     from .db import engine
@@ -1344,6 +1350,8 @@ def start_import_job(files: list[tuple[str, str]], cleanup: list[str]) -> str:
 
     uid = current_user_id()
     job_id = uuid.uuid4().hex[:12]
+    for old in [k for k, j in IMPORT_JOBS.items() if j["state"] != "running"][:-50]:
+        IMPORT_JOBS.pop(old, None)
     job = IMPORT_JOBS[job_id] = {"id": job_id, "user_id": uid, "state": "running", "file": 0, "files": len(files), "done": 0, "total": 0,
                                  "stats": {}, "error": None}
 
@@ -1352,7 +1360,7 @@ def start_import_job(files: list[tuple[str, str]], cleanup: list[str]) -> str:
 
     def run():
         try:
-            with as_user(uid), Session(engine) as s:
+            with _importing, as_user(uid), Session(engine) as s:
                 job["stats"] = import_history(s, files, progress)
             job["state"] = "done"
         except Exception as e:  # noqa: BLE001 - surfaced to the UI
