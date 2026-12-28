@@ -10,7 +10,7 @@ import PrivacySheet from '../components/Privacy'
 import { InstallGuide } from '../components/Tour'
 
 type Athlete = { name: string; sex: string; age: number | null; max_hr: number | null; rest_hr: number | null; lthr: number | null; vdot: number | null; vdot_source: string | null; hr_zones?: { zone: number; low: number; high: number }[] }
-type CoachInfo = { consent_needed: boolean; sends_to: string | null; provider: string; model: string; configured: boolean
+type CoachInfo = { chat: boolean; consent_needed: boolean; sends_to: string | null; provider: string; model: string; configured: boolean
   mcp: { remote: false; command: string; args: string[]; cwd: string } | { remote: true; url: string; image: string; build: string | null } }
 
 // Personal API token for the MCP server: each user's Claude Desktop sees only their own data.
@@ -529,7 +529,8 @@ function CoachCard({ admin }: { admin: boolean }) {
   const consent = data.sends_to && (
     <label className="row small" style={{ marginTop: 10, gap: 8, flexWrap: 'nowrap', alignItems: 'flex-start', cursor: 'pointer' }}>
       <input type="checkbox" checked={!data.consent_needed} onChange={(e) => api.put('/api/settings', { ai_consent: e.target.checked }).then(reload)} style={{ marginTop: 3 }} />
-      <span>{t('Send my messages and the training and health data they need to {name}, for the coach and for my daily and weekly comments.', { name: data.sends_to })}</span>
+      <span>{data.chat ? t('Send my messages and the training and health data they need to {name}, for the coach and for my daily and weekly comments.', { name: data.sends_to })
+        : t('Send the training and health data they need to {name}, for my daily and weekly comments.', { name: data.sends_to })}</span>
     </label>
   )
   const buildStep = data.mcp.remote && how === 'docker' && data.mcp.build && (
@@ -544,7 +545,7 @@ function CoachCard({ admin }: { admin: boolean }) {
     return (
       <div className="card">
         <ConnHead icon="sparkles" title={t('AI coach')} status={data.configured ? t('ready') : t('not configured')} tone={data.configured ? 'good' : 'warn'} />
-        <p className="small text-2" style={{ marginTop: 10 }}>{t('Ask the coach in the Coach tab. It knows your plan, your runs and how you are, and can change workouts for you.')}</p>
+        <p className="small text-2" style={{ marginTop: 10 }}>{data.chat ? t('Ask the coach in the Coach tab. It knows your plan, your runs and how you are, and can change workouts for you.') : t('The chat is off for now. The AI only writes your daily and weekly comments.')}</p>
         {consent}
         <details>
           <summary className="small">{t('Advanced: use your data from Claude Desktop or Gemini CLI (MCP)')}</summary>
@@ -562,6 +563,7 @@ function CoachCard({ admin }: { admin: boolean }) {
     <div className="card">
       <ConnHead icon="sparkles" title={t('AI coach')} status={`${data.provider} · ${data.configured ? t('ready') : t('not configured')}`} tone={data.configured ? 'good' : 'warn'} />
       <p className="small text-2" style={{ marginTop: 10 }}>{t('The coach runs inside OpenRun with the provider configured on the server. The tools and rules are the same in every case.')}</p>
+      {!data.chat && <Banner tone="info">{t('The chat is off for everyone; the daily and weekly comments stay on. To turn it on, remove OPENRUN_CHAT=0 from the server.')}</Banner>}
       {consent}
       <Segmented label={t('Coach option')} value={shown} onChange={setTab}
         options={[['nvidia', t('Free NVIDIA')], ['gemini', t('Free Gemini')], ['api', t('Paid API')], ['ollama', t('Local Ollama')], ['mcp', t('Outside the app (MCP)')]]} />

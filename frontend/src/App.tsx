@@ -70,7 +70,7 @@ function SyncChip({ st, onSynced }: { st: GStatus | null; onSynced: () => void }
   )
 }
 
-export type Me = { id: number; username: string; name: string; is_admin: boolean; lang?: Lang | null; units?: Units | null; is_demo?: boolean }
+export type Me = { id: number; username: string; name: string; is_admin: boolean; lang?: Lang | null; units?: Units | null; is_demo?: boolean; chat?: boolean }
 
 const inviteFromHash = () => {
   const m = window.location.hash.match(/^#invitacion=([\w-]+)/)
@@ -192,7 +192,7 @@ function AuthScreen({ onOk }: { onOk: () => void }) {
 }
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>(readHash)
+  const [hash, setHash] = useState<Tab>(readHash)
   const [plan, setPlan] = useState<Plan | null | undefined>(undefined)
   const [err, setErr] = useState<string | null>(null)
   const [offline, setOffline] = useState(false)
@@ -254,7 +254,7 @@ export default function App() {
     return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', onVis) }
   }, [loadStatus])
   useEffect(() => {
-    const on = () => setTab(readHash())
+    const on = () => setHash(readHash())
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
   }, [])
@@ -271,6 +271,9 @@ export default function App() {
     const id = window.setTimeout(() => { for (const load of Object.values(pages)) load().catch(() => {}) }, 1500)
     return () => window.clearTimeout(id)
   }, [me])
+  const chat = !!me?.chat // the server can turn the coach chat off
+  const tab: Tab = hash === 'coach' && me && !chat ? 'hoy' : hash
+  const tabs = TABS.filter(([k]) => k !== 'coach' || chat)
   const go = (t: string) => { window.location.hash = t }
   const synced = () => { reload(); loadStatus(); setTick((x) => x + 1) }
   // Auth actions refresh the indicator without bumping tick: remounting Settings
@@ -281,7 +284,7 @@ export default function App() {
     <div className="shell">
       <nav className="sidebar" aria-label={t('Main')}>
         <div className="brand"><img src="/icon.svg" width={28} height={28} alt="" style={{ borderRadius: 8 }} />OpenRun</div>
-        {TABS.map(([k, l, ic]) => (
+        {tabs.map(([k, l, ic]) => (
           <a key={k} href={`#${k}`} className="navitem" aria-current={tab === k ? 'page' : undefined} style={{ textDecoration: 'none' }}>
             <Icon name={ic} />{l}
           </a>
@@ -295,7 +298,7 @@ export default function App() {
           <h1>{TITLES[tab]}</h1>
           <div className="row">
             {!me?.is_demo && <SyncChip st={gst} onSynced={synced} />}
-            <a href="#coach" className="btn btn-ghost btn-icon mobile-only" aria-label={t('AI coach')}><Icon name="message" /></a>
+            {chat && <a href="#coach" className="btn btn-ghost btn-icon mobile-only" aria-label={t('AI coach')}><Icon name="message" /></a>}
             <a href="#ajustes" className="btn btn-ghost btn-icon mobile-only" aria-label={t('Settings')}><Icon name="user" /></a>
           </div>
         </header>
@@ -305,19 +308,19 @@ export default function App() {
           {err && !offline && <Banner tone="bad">{t('Cannot reach the OpenRun server: {err}', { err })}</Banner>}
           <Suspense fallback={<div className="stack"><Skeleton h={120} /><Skeleton h={220} /></div>}>
           {tab === 'hoy' && (onb?.needed && plan === null
-            ? <Onboarding name={me?.name || ''} onFinish={() => { setOnb({ ...onb, needed: false, done: true }); reload() }} />
-            : <TodayPage plan={plan} reload={reload} go={go} />)}
+            ? <Onboarding name={me?.name || ''} chat={chat} onFinish={() => { setOnb({ ...onb, needed: false, done: true }); reload() }} />
+            : <TodayPage plan={plan} reload={reload} go={go} chat={chat} />)}
           {tab === 'plan' && <PlanPage plan={plan} reload={reload} />}
           {tab === 'actividades' && <ActivitiesPage />}
           {tab === 'carreras' && <RacesPage plan={plan ?? null} reload={reload} />}
           {tab === 'progreso' && <ProgressPage garmin={!!gst?.last_sync} />}
-          {tab === 'coach' && <CoachPage onChange={reload} garmin={!!gst?.last_sync} />}
+          {tab === 'coach' && chat && <CoachPage onChange={reload} garmin={!!gst?.last_sync} />}
           {tab === 'ajustes' && <SettingsPage onChange={synced} onGarminAuthChange={() => { reload(); loadStatus() }} me={me} onMe={loadMe} />}
           {!!gst?.last_sync && (tab === 'hoy' || tab === 'plan') && <div style={{ marginTop: 16 }}><GarminDerived /></div>}
           </Suspense>
         </main>
       </div>
-      {tour && <Tour onClose={closeTour} />}
+      {tour && <Tour onClose={closeTour} chat={chat} />}
       <nav className="bottombar" aria-label={t('Main')}>
         {TABS.filter(([k]) => k !== 'ajustes' && k !== 'coach').map(([k, l, ic]) => (
           <button key={k} className="tabbtn" aria-current={tab === k ? 'page' : undefined} onClick={() => go(k)}>

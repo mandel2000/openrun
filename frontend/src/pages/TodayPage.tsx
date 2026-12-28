@@ -171,7 +171,7 @@ function RaceSoonCard({ r }: { r: Race }) {
   )
 }
 
-export default function TodayPage({ plan, reload, go }: { plan: Plan | null | undefined; reload: () => void; go: (t: string) => void }) {
+export default function TodayPage({ plan, reload, go, chat }: { plan: Plan | null | undefined; reload: () => void; go: (t: string) => void; chat: boolean }) {
   const today = iso(new Date())
   const races = useApi<Race[]>('/api/races')
   const [sel, setSel] = useState<string | null>(null)
@@ -217,10 +217,10 @@ export default function TodayPage({ plan, reload, go }: { plan: Plan | null | un
 
       {!plan ? (
         <div className="card">
-          <Empty icon="calendar" title={t('No active plan')}>{t('Create a plan for your goal or ask the coach for one.')}</Empty>
+          <Empty icon="calendar" title={t('No active plan')}>{chat ? t('Create a plan for your goal or ask the coach for one.') : t('Create a plan for your goal.')}</Empty>
           <div className="row" style={{ justifyContent: 'center' }}>
             <button className="btn btn-primary" onClick={() => go('plan')}>{t('Create plan')}</button>
-            <button className="btn" onClick={() => go('coach')}>{t('Talk to the coach')}</button>
+            {chat && <button className="btn" onClick={() => go('coach')}>{t('Talk to the coach')}</button>}
           </div>
         </div>
       ) : (

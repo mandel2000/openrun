@@ -7,12 +7,12 @@ os.environ["OPENRUN_SCHEDULER"] = "0"
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
-from sqlmodel import Session  # noqa: E402
+from sqlmodel import Session, select  # noqa: E402
 
 from app import legal, main  # noqa: E402
 from app import services as S  # noqa: E402
 from app.ai import coach  # noqa: E402
-from app.db import User, engine  # noqa: E402
+from app.db import ChatMessage, User, engine  # noqa: E402
 from app.tenancy import as_user  # noqa: E402
 
 client = TestClient(main.app, client=("203.0.113.7", 5000))
@@ -72,3 +72,25 @@ def test_garmin_needs_consent(monkeypatch, uid):
         assert calls == []
         main.garmin_login(main.GarminLogin(email="a@example.com", password="x", consent=True), s)
         assert calls and S.meta_get(s, "garmin_consent")["at"]
+
+
+def test_chat_can_be_turned_off_without_losing_the_comments(monkeypatch, nvidia, uid):
+    monkeypatch.setattr(coach, "complete", lambda *a, **k: "text")
+    monkeypatch.setattr(coach, "chat", lambda *a: {"reply": "answer"})
+
+    def ask(s):
+        return main.chat(main.ChatIn(message="hi"), s)["reply"]
+
+    with as_user(uid), Session(engine) as s:
+        S.update_settings(s, ai_consent=True)
+        assert main.coach_info(s)["chat"] and main._me(uid)["chat"] and ask(s) == "answer"
+        assert "your messages" in legal.page("privacy", "en")
+        s.add(ChatMessage(role="user", content="[]"))
+        s.commit()
+        monkeypatch.setenv("OPENRUN_CHAT", "0")
+        assert not main.coach_info(s)["chat"] and not main._me(uid)["chat"]
+        assert "off" in ask(s) and not S.ai_allowed(s, "chat")
+        assert S.weekly_review(s, "2027-05-03")["ai"]  # comments go on
+        assert s.exec(select(ChatMessage)).all()  # nothing is deleted
+        page = legal.page("privacy", "en")
+        assert "NVIDIA" in page and "your messages" not in page

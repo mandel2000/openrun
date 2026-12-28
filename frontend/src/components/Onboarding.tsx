@@ -71,7 +71,7 @@ function YourData({ st, refresh, onNext }: { st: OnbState; refresh: () => Promis
   )
 }
 
-export default function Onboarding({ name, onFinish }: { name: string; onFinish: () => void }) {
+export default function Onboarding({ name, chat, onFinish }: { name: string; chat: boolean; onFinish: () => void }) {
   const [step, setStep] = useState(0)
   const [st, setSt] = useState<OnbState | null>(null)
   const refresh = () => api.get<OnbState>('/api/onboarding').then(setSt).catch(() => {})
@@ -105,7 +105,7 @@ export default function Onboarding({ name, onFinish }: { name: string; onFinish:
               <li>{t('Today shows the workout of the day and a two-tap check-in.')}</li>
               <li>{t('If you miss a key session, I\'ll suggest where to reschedule it.')}</li>
               <li>{t('Turn on alerts in')} <a href="#ajustes/app">{t('Settings › Notifications')}</a> {t('(on iPhone, first add the app to the home screen).')}</li>
-              <li>{t('The AI coach answers questions and can change your plan.')}</li>
+              {chat && <li>{t('The AI coach answers questions and can change your plan.')}</li>}
             </ul>
             <div className="row"><button className="btn btn-primary" onClick={finish}>{t('Start')}<Icon name="chevronRight" size={16} /></button></div>
           </div>
