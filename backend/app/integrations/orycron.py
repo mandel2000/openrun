@@ -10,9 +10,8 @@ import html
 import re
 import time
 
-import httpx
-
 from ..i18n import _
+from ..upstream import Upstream, prune
 
 BASE = "https://www.orycronsport.com"
 UA = "OpenRun/0.1 (personal training app; +https://github.com/)"
@@ -21,15 +20,16 @@ MONTHS = {m: i + 1 for i, m in enumerate(
 NOT_RUNNING = re.compile(r"\b(btt|bici|cicloturista|ciclista|mtb|marcha|caminantes|senderista|nataci|duatl|triatl|patin)", re.I)
 TTL_S = 12 * 3600
 _cache: dict[str, tuple[float, object]] = {}
+_SITE = Upstream("Orycron")
 
 
 def _get(path: str) -> str:
     hit = _cache.get(path)
     if hit and time.time() - hit[0] < TTL_S:
         return hit[1]  # type: ignore[return-value]
-    r = httpx.get(BASE + path, headers={"User-Agent": UA}, follow_redirects=True, timeout=15)
-    r.raise_for_status()
+    r = _SITE.get(BASE + path, headers={"User-Agent": UA}, follow_redirects=True, timeout=10)
     _cache[path] = (time.time(), r.text)
+    prune(_cache)
     return r.text
 
 

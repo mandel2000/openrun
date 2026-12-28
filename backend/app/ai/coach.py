@@ -10,6 +10,7 @@ import datetime as dt
 import json
 import os
 import re
+import threading
 import time
 from typing import Any
 
@@ -266,6 +267,9 @@ def _save(s: Session, role: str, content: Any) -> None:
     s.commit()
 
 
+ONE_SHOT = {"timeout": 45, "max_retries": 1}  # someone is waiting and there is a text without AI
+
+
 def _client() -> anthropic.Anthropic:
     return anthropic.Anthropic()
 
@@ -476,21 +480,35 @@ def _completion(client, model: str, messages: list[dict], tools: list[dict], str
     yield "message", {"content": "".join(content), "tool_calls": tool_calls}
 
 
+# A slow AI provider must not take every worker thread (40) and stop the rest of the app.
+_SLOTS = threading.BoundedSemaphore(8)
+
+
 def complete(system: str, prompt: str, max_tokens: int = 900) -> str | None:
-    """One-shot text generation without tools (weekly review, notifications). None if no provider works."""
+    """One-shot text generation without tools (weekly review, notifications). None if no provider works
+    or too many are already being written: the caller then uses its own text."""
+    if not _SLOTS.acquire(blocking=False):
+        return None
+    try:
+        return _complete(system, prompt, max_tokens)
+    finally:
+        _SLOTS.release()
+
+
+def _complete(system: str, prompt: str, max_tokens: int) -> str | None:
     p = provider()
     if p == "anthropic":
         if not os.getenv("ANTHROPIC_API_KEY"):
             return None
         try:
-            resp = _client().messages.create(model=MODEL, max_tokens=max_tokens, system=system,
+            resp = _client().with_options(**ONE_SHOT).messages.create(model=MODEL, max_tokens=max_tokens, system=system,
                                              messages=[{"role": "user", "content": prompt}])
             return "".join(b.text for b in resp.content if b.type == "text").strip() or None
         except Exception:  # noqa: BLE001
             return None
     if not provider_info()["configured"]:
         return None
-    client = _openai_client()
+    client = _openai_client().with_options(**ONE_SHOT)
     msgs = [{"role": "system", "content": system}, {"role": "user", "content": prompt}]
     for model in _models():
         try:

@@ -121,6 +121,11 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   let r: Response
   try {
     r = await fetch(url, init)
+    // the server is saturated and did nothing yet: try again a little later, not everyone at once
+    for (let n = 0; n < 3 && r.status === 503 && method === 'GET' && r.headers.has('Retry-After'); n++) {
+      await new Promise((ok) => setTimeout(ok, (1 + Math.random() * 2) * 1000 * (n + 1)))
+      r = await fetch(url, init)
+    }
   } catch {
     window.dispatchEvent(new CustomEvent('openrun:offline', { detail: true }))
     throw new Error(t('No connection. Try again when you are online.'))

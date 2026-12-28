@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import base64
+import json
 import os
+import zlib
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import Column, event
-from sqlalchemy.types import JSON
+from sqlalchemy.types import JSON, TypeDecorator
 from sqlmodel import Field, Session, SQLModel, create_engine
 
 from .tenancy import tenant
@@ -14,11 +17,14 @@ from .tenancy import tenant
 #   postgresql+psycopg://user:pass@host:5432/openrun
 DB_URL = os.getenv("OPENRUN_DATABASE_URL", "")
 DB_PATH = Path(os.getenv("OPENRUN_DB", Path.home() / ".openrun" / "openrun.db"))
+# A request can hold two connections (its own session and a short one for the account) and up to 40 run
+# at once, so fewer than 80 connections could leave them all waiting for each other.
+POOL = {"pool_size": 20, "max_overflow": 60, "pool_timeout": 15}
 if DB_URL:
-    engine = create_engine(DB_URL, pool_pre_ping=True)
+    engine = create_engine(DB_URL, pool_pre_ping=True, **POOL)
 else:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    engine = create_engine(f"sqlite:///{DB_PATH}", connect_args={"check_same_thread": False, "timeout": 30})
+    engine = create_engine(f"sqlite:///{DB_PATH}", connect_args={"check_same_thread": False, "timeout": 30}, **POOL)
 
     @event.listens_for(engine, "connect")
     def _sqlite_pragmas(conn, _):  # WAL: the daily routine thread and web requests don't block each other
@@ -26,6 +32,25 @@ else:
         cur.execute("PRAGMA journal_mode=WAL")
         cur.execute("PRAGMA synchronous=NORMAL")
         cur.close()
+
+
+class PackedJSON(TypeDecorator):
+    """JSON stored compressed inside a JSON value ({"z": ...}), about a quarter of the size for GPS series.
+    Rows written before it existed are plain JSON and are read as they are."""
+
+    impl = JSON
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if not value:
+            return value
+        raw = json.dumps(value, separators=(",", ":"), default=str).encode()
+        return {"z": base64.b85encode(zlib.compress(raw, 6)).decode()}
+
+    def process_result_value(self, value, dialect):
+        if isinstance(value, dict) and value.keys() == {"z"}:
+            return json.loads(zlib.decompress(base64.b85decode(value["z"])))
+        return value
 
 
 class User(SQLModel, table=True):
@@ -119,7 +144,7 @@ class ActivityStream(SQLModel, table=True):
     """Detailed series of an activity (map, charts), fetched on first view and kept."""
     activity_id: int = Field(primary_key=True)
     user_id: int | None = Field(default=None, index=True)
-    data: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    data: dict[str, Any] = Field(default_factory=dict, sa_column=Column(PackedJSON))
 
 
 @tenant

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import time
 
-import httpx
+from ..upstream import Upstream, prune
 
 # (upper bound of T+Td in °F, % pace slowdown) — midpoints of the Hadley ranges
 HADLEY = [(100, 0.0), (110, 0.5), (120, 1.5), (130, 2.5), (140, 3.8), (150, 5.3), (160, 7.0), (170, 9.0), (180, 11.0)]
@@ -36,6 +36,7 @@ def slowdown_pct(temp_c: float, dew_c: float) -> tuple[float, float]:
 
 
 _cache: dict[tuple, tuple[float, dict]] = {}
+_METEO = Upstream("Open-Meteo")
 
 
 def forecast(lat: float, lon: float) -> dict:
@@ -44,13 +45,13 @@ def forecast(lat: float, lon: float) -> dict:
     hit = _cache.get(key)
     if hit and time.time() - hit[0] < 3600:
         return hit[1]
-    r = httpx.get("https://api.open-meteo.com/v1/forecast", timeout=10, params={
+    r = _METEO.get("https://api.open-meteo.com/v1/forecast", params={
         "latitude": key[0], "longitude": key[1], "hourly": "temperature_2m,dew_point_2m,relative_humidity_2m",
         "timezone": "auto", "forecast_days": 3})
-    r.raise_for_status()
     h = r.json()["hourly"]
     data = {t: {"temp": tc, "dew": td, "rh": rh} for t, tc, td, rh in zip(h["time"], h["temperature_2m"], h["dew_point_2m"], h["relative_humidity_2m"])}
     _cache[key] = (time.time(), data)
+    prune(_cache)
     return data
 
 

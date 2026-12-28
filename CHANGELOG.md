@@ -7,6 +7,7 @@ All notable changes to OpenRun are documented here. The format follows [Keep a C
 ### Upgrade notes
 - Set `OPENRUN_OPERATOR`, `OPENRUN_CONTACT` and `OPENRUN_HOSTING`: the new privacy policy shows them.
 - Everyone has to accept sending data to the AI provider once, in the Coach tab. Until then the daily and weekly comments are written without AI. Servers using Ollama don't ask.
+- GPS series are now stored compressed. An older version can't read the ones saved from now on, so back up the data folder before upgrading.
 
 ### Added
 - Public privacy policy and terms of use at `/privacy` and `/terms`, in English and Spanish, listing the services this server really uses.
@@ -19,6 +20,15 @@ All notable changes to OpenRun are documented here. The format follows [Keep a C
 ### Fixed
 - Docker instructions no longer point to an image that cannot be downloaded: Docker Compose builds it from your checkout (upgrade with `git pull && docker compose up -d --build`; `OPENRUN_VERSION` is gone), and *Settings › Coach* shows how to build it for the MCP server.
 - The *Copy* button no longer covers the text in *Settings* on small screens.
+- The server could stop answering for 30 seconds or more when a few people opened the app at the same moment: checking the session blocked everything else while the database was busy.
+- Link checkers that ask with `HEAD` get an answer instead of an error.
+
+### Performance
+- Many more people at once: quick reads take turns instead of competing, and when the server is saturated it says so and the app tries again by itself.
+- A weather, race calendar or AI outage no longer slows down the rest of the app.
+- With a connector service, morning routines run up to 60 per minute instead of 2.
+- One database backup per day instead of one per minute while routines run; copies never fill the disk and an interrupted one is never kept as good.
+- GPS series take about a quarter of the space.
 
 ## [0.3.0] - 2026-12-25
 
